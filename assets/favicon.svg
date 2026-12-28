@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 112 112" role="img" aria-label="AstroLab">
+  <defs>
+    <linearGradient id="al-sky" x1="0" y1="0" x2=".87" y2=".86">
+      <stop stop-color="#9e86ff"/><stop offset=".55" stop-color="#7153dc"/><stop offset="1" stop-color="#4656ba"/>
+    </linearGradient>
+  </defs>
+  <rect x="-8" y="-8" width="112" height="112" rx="25" fill="#f1efff"/>
+  <g fill="none" stroke="url(#al-sky)">
+    <circle cx="48" cy="48" r="34" stroke-width="3.6" opacity=".58"/>
+    <ellipse cx="48" cy="48" rx="49" ry="14" transform="rotate(-36 48 48)" stroke-width="4"/>
+  </g>
+  <path fill="url(#al-sky)" fill-rule="evenodd" d="M48 2C54 36 57 40 86 48C57 54 54 61 48 94C42 61 39 54 10 48C39 40 42 36 48 2ZM48 40a8 8 0 1 0 0 16a8 8 0 1 0 0-16Z"/>
+  <circle cx="76" cy="20" r="7" fill="#e6a343"/>
+</svg>

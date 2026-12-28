@@ -1,0 +1,21 @@
+.DS_Store
+node_modules/
+*.log
+
+# Personal chart libraries, local reference cases and generated reports
+AstroLab_*.json
+AstroLab_*.md
+AstroLab_*.zip
+AstroLab_*/
+多系统综合参数_*
+0[0-5]_*_*.md
+/tests/private/
+/exports/
+/backups/
+
+# Machine-specific settings and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
