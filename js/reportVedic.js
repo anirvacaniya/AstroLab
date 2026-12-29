@@ -288,8 +288,8 @@
       Li: '天秤', Sc: '天蝎', Sg: '射手', Cp: '摩羯', Aq: '水瓶', Pi: '双鱼',
     };
     const LORD_CN = {
-      Sun: '太阳', Moon: '月亮', Merc: '水星', Ven: '金星', Mars: '火星',
-      Jup: '木星', Sat: '土星', Rah: '罗睺', Ket: '计都',
+      Sun: '太阳', Moon: '月亮', Merc: '水星', Mer: '水星', Ven: '金星', Mars: '火星',
+      Jup: '木星', Sat: '土星', Rah: '罗睺', Rahu: '罗睺', Ket: '计都', Ketu: '计都',
       Su: '太阳', Mo: '月亮', Me: '水星', Ve: '金星', Ma: '火星',
       Ju: '木星', Sa: '土星', Ra: '罗睺', Ke: '计都',
     };
@@ -660,6 +660,12 @@
       }
 
       // 4) Tajaka Aspects & Yogas (Ithasala / Muthashila / Kamboola / Ishrafa)
+      const isTajakaApplying = (i, j, ang, orb) => {
+        const eps = 1e-4;
+        const dNow = Math.abs(dist(pLons[i], pLons[j]) - ang);
+        const dNext = Math.abs(dist(N(pLons[i] + pSpd[i] * eps), N(pLons[j] + pSpd[j] * eps)) - ang);
+        return dNext < dNow && orb > 1e-6;
+      };
       const moonAppliesTo = new Set();
       for (const b of [0, 2, 3, 4, 5, 6]) {
         const dAng = dist(pLons[1], pLons[b]);
@@ -667,8 +673,7 @@
         for (const [ang] of TAJAKA_ASP) {
           const orb = Math.abs(dAng - ang);
           if (orb <= maxOrb) {
-            const dLater = Math.abs(dist(N(pLons[1] + pSpd[1] * 0.05), N(pLons[b] + pSpd[b] * 0.05)) - ang);
-            if (dLater < orb) moonAppliesTo.add(b);
+            if (isTajakaApplying(1, b, ang, orb)) moonAppliesTo.add(b);
             break;
           }
         }
@@ -680,8 +685,7 @@
         for (const [ang, lbl] of TAJAKA_ASP) {
           const orb = Math.abs(dAng - ang);
           if (orb <= maxOrb) {
-            const dLater = Math.abs(dist(N(pLons[a] + pSpd[a] * 0.05), N(pLons[b] + pSpd[b] * 0.05)) - ang);
-            const applying = dLater < orb;
+            const applying = isTajakaApplying(a, b, ang, orb);
             let state = applying ? (orb <= 1 ? '紧入相（Muthashila）' : '入相（Ithasala）') : '出相（Ishrafa）';
             if (applying && a !== 1 && b !== 1 && (moonAppliesTo.has(a) || moonAppliesTo.has(b))) {
               state += ' · Kamboola';

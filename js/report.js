@@ -158,7 +158,7 @@
       return tracks.get(id);
     }
     const event = (sys, t, label, e = t) => {
-      if (t < end && e >= start) events.push({ sys, t: Math.max(t, start), e: Math.min(end, e), label });
+      if (t < end && (e === t ? t >= start : e > start)) events.push({ sys, t: Math.max(t, start), e: Math.min(end, e), label });
     };
     return {
       d,
@@ -361,12 +361,16 @@
         const seq = [values[0]];
         for (let k = 1; k < values.length; k++) if (values[k] !== values[k - 1]) seq.push(values[k]);
         fieldRuns[key] = seq;
-        rows.push([
-          key,
-          uniq(values).length,
-          values[0] + ' → ' + baseFields[key] + ' → ' + values.at(-1),
-          '窗口首、出生、窗口尾',
-        ]);
+        if (uniq(values).length > 1) {
+          rows.push([
+            key,
+            uniq(values).length,
+            values[0] + ' → ' + baseFields[key] + ' → ' + values.at(-1),
+            '窗口首、出生、窗口尾',
+          ]);
+        } else {
+          stable.push(key);
+        }
         continue;
       }
       const seq = [values[0]];
@@ -533,7 +537,7 @@
     const minutes = opts.minutes ?? d.input.uncertaintyMinutes;
     const o = {
       year: Number(opts.year ?? new Date().getFullYear()),
-      minutes: minutes == null || minutes === '' ? null : Number(minutes),
+      minutes: minutes == null || minutes === '' || Number(minutes) === 0 ? null : Number(minutes),
       month: Number(opts.month ?? 0),
       day: Number(opts.day ?? 1),
       annual: opts.annual == null || opts.annual === true ? Object.keys(names) :

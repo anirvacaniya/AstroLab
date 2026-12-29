@@ -70,7 +70,8 @@ SOFTWARE.
         leaf.startsWith(q) ? 2 : [...names].some(n=>n.includes(q)) ? 3 : -1;
       if (rank>=0) buckets[rank].push(item);
     }
-    return buckets.flat().slice(0,limit);
+    const n = Number(limit);
+    return n <= 0 ? [] : buckets.flat().slice(0, Number.isFinite(n) ? n : 12);
   }
   function haversineKm(lat1, lon1, lat2, lon2) {
     const toRad = d => d * Math.PI / 180;

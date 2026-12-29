@@ -21,7 +21,7 @@
       srCustomLoc: null, srLocOpen: false, srQuery: '', selectedBody: null, maxOrb: 8, filterOpen: false,
       lrDate:null, swimYear: null, swimPlanet: '', enabledAspects: { '合': true, '拱': true, '六合': true, '刑': true, '冲': true },
     },
-    vedic: { rightVarga: 8, deckIdx: 0, chartStyle: 'south', selPlanet: null, overlays: { arudha: true, sl: false, sav: true }, sbMode: 'jhora', dashaSys: 'vimshottari', expMd: -1, expAd: -1 },
+    vedic: { rightVarga: -1, deckIdx: 0, chartStyle: 'south', selPlanet: null, overlays: { arudha: true, sl: false, sav: true }, sbMode: 'jhora', dashaSys: 'vimshottari', expMd: -1, expAd: -1 },
     ziwei: { selBi: null, chain: [], showTimeLayer: true, showLines:false },
     bazi: { dyGz: null, segIdx: -1, lnYr: null, selWx: null },
     qizheng: { age: null, selBody: null },
@@ -164,7 +164,7 @@
     Object.assign(state.west,{srCustomLoc:null,srLocOpen:false,srQuery:'',lrDate:null,
       swimYear:null,targetExplicit:false,targetTime:'00:00',targetDate:state.focusYear+'-01-01'});
     const d9Idx = state.data.vedic.vargaTable.findIndex(x => x.vKey === 'D-9');
-    if (d9Idx >= 0 && state.vedic.rightVarga === 8) state.vedic.rightVarga = d9Idx;
+    if (d9Idx >= 0 && state.vedic.rightVarga < 0) state.vedic.rightVarga = d9Idx;
     state.ziwei.selBi = state.data.ziwei.palaces[0].bi;
     state.ziwei.chain = [state.ziwei.selBi];
     state.bazi.dyGz = null;
@@ -308,6 +308,15 @@
     return out;
   }
 
+  function getReturnSearchDate(d) {
+    if (state.west.overlay === 'lr') return state.west.lrDate || state.west.targetDate || '';
+    const y = Number(String(state.west.targetDate || state.focusYear).slice(0, 4)) || state.focusYear;
+    const m = d.input.month || 1;
+    const maxD = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const day = Math.min(d.input.day || 1, maxD);
+    return `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
   function renderWesternTab(d) {
     const C = global.AstroLabCharts;
     const L = global.AstroLabLayout;
@@ -319,7 +328,7 @@
     const srYear = Number(String(state.west.targetDate || state.focusYear).slice(0, 4)) || state.focusYear;
     const lrYm = (state.west.lrDate||state.west.targetDate).slice(0,7);
     const isReturnMode = state.west.overlay === 'sr' || state.west.overlay === 'lr';
-    const srMatches = (isReturnMode && state.west.srLocOpen && F()?.searchPlaces) ? F().searchPlaces(state.west.srQuery) : [];
+    const srMatches = (isReturnMode && state.west.srLocOpen && F()?.searchPlaces) ? F().searchPlaces(state.west.srQuery, { date: getReturnSearchDate(d) }) : [];
     const aspKeys = ['合', '拱', '六合', '刑', '冲'];
     const overlays = [['natal', '本命'], ['transit', '行运'], ['sr', '太阳返照'], ['lr', '月亮返照'], ['progressed', '次限'], ['solararc', '太阳弧']];
     const westBodies = [
@@ -535,8 +544,8 @@
           </select>
         </div>
         <div class="v-duo">
-          ${C.renderVedicSquareChart(v, 0, vs)}
-          ${C.renderVedicSquareChart(v, vs.rightVarga, vs)}
+          ${C.renderVedicSquareChart(v, 0, { ...vs, slot: 'left' })}
+          ${C.renderVedicSquareChart(v, vs.rightVarga >= 0 ? vs.rightVarga : 0, { ...vs, slot: 'right' })}
         </div>
         <div class="v-tools">
           <div class="seg-group v-style-seg" aria-label="印占盘式">
@@ -930,7 +939,7 @@
       rafId = 0;
       if (!ready || !stage.isConnected || !state.data) return;
       const frac = Math.max(0, Math.min(1, stage.scrollLeft / canvasW()));
-      const y = Math.max(minYr, Math.min(minYr + span, Math.floor(minYr + frac * span)));
+      const y = Math.max(minYr, Math.min(2200, minYr + span, Math.floor(minYr + frac * span)));
       if (y === lastYr) return;
       lastYr = y;
       state.focusYear = y;
@@ -1327,7 +1336,10 @@
       if (ds.wsrpick) {
         try {
           const loc = JSON.parse(ds.wsrpick);
-          state.west.srCustomLoc = { name: loc.name, lat: Number(loc.lat), lon: Number(loc.lon), tz: Number(loc.tz) };
+          state.west.srCustomLoc = {
+            name: loc.name, lat: Number(loc.lat), lon: Number(loc.lon),
+            tz: Number(loc.tz), ...(loc.tzName ? { tzName: loc.tzName } : {}),
+          };
           state.west.srQuery = '';
           state.west.srLocOpen = false;
           render();
@@ -1583,7 +1595,7 @@
         state.west.srQuery = e.target.value;
         const box = $('w-sr-matches');
         if (box && F()?.searchPlaces) {
-          const list = F().searchPlaces(state.west.srQuery);
+          const list = F().searchPlaces(state.west.srQuery, { date: state.data ? getReturnSearchDate(state.data) : '' });
           box.innerHTML = list.length
             ? list.map(m => `<button type="button" class="sr-match-btn" data-wsrpick="${escH(JSON.stringify(m))}">${escH(m.label)} <small>UTC${m.tz >= 0 ? '+' : ''}${m.tz}</small></button>`).join('')
             : (state.west.srQuery ? '<span class="sr-empty-hint">未找到匹配城市，可直接填写下方经纬度</span>' : '');
@@ -1607,6 +1619,19 @@
         const matHost = main.querySelector('.w-matrix-host');
         if (svgHost) svgHost.innerHTML = bi.svg;
         if (matHost) matHost.innerHTML = global.AstroLabCharts.renderWesternAspectMatrix(bi.computedAspects, state.west.enabledAspects, state.west.selectedBody);
+        if (state.west.selectedBody) {
+          const wCnMap = { Sun: '太阳', Moon: '月亮', Mercury: '水星', Venus: '金星', Mars: '火星', Jupiter: '木星', Saturn: '土星', Uranus: '天王', Neptune: '海王', Pluto: '冥王' };
+          const selAsps = bi.computedAspects.filter(a => state.west.enabledAspects[a.type] && (a.a === state.west.selectedBody || a.b === state.west.selectedBody));
+          const cardSecs = main.querySelectorAll('.w-wheel-pane .qz-box .detail-sec');
+          const aspSec = cardSecs.length ? cardSecs[cardSecs.length - 1] : null;
+          if (aspSec) {
+            aspSec.innerHTML = `<small>相关主相位</small>` + (selAsps.length ? `<div class="hit-list">${selAsps.map(a => {
+              const other = a.a === state.west.selectedBody ? a.b : a.a;
+              const cls = (a.type === '刑' || a.type === '冲') ? 'warn' : (a.type === '拱' ? 'good' : (a.type === '六合' ? 'blue' : 'gold'));
+              return `<div class="hit-row"><span class="badge ${cls}">${a.type}</span><strong>${wCnMap[other] || other}</strong><span class="hit-orb">${a.orb.toFixed(1)}°</span></div>`;
+            }).join('')}</div>` : '<p class="detail-note">当前容许度内无主相位</p>');
+          }
+        }
         return;
       }
 
@@ -1681,6 +1706,14 @@
         if (!annual.checked) daily.checked=false;
         state.exportOpts[group.dataset.expScope]={annual:annual.checked,daily:daily.checked};
       }
+    });
+
+    main.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const el = e.target.closest?.('[role="button"][data-wbody], [role="button"][data-qzbody], [role="button"][data-vplanet]');
+      if (!el || el.tagName === 'BUTTON') return;
+      e.preventDefault();
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
   }
 

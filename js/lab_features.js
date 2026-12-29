@@ -346,7 +346,8 @@
     const curCat = rec?.category || '我的';
     const unc = Number(inp.uncertaintyMinutes || 0);
     const provs = global.ChinaGeoDB?.getProvinces ? global.ChinaGeoDB.getProvinces() : [];
-    const coordSummary = `${inp.locationName || '自定义坐标'} · ${Number(inp.lat).toFixed(2)}°N, ${Number(inp.lon).toFixed(2)}°E`;
+    const fmtC = (la, lo) => global.AstroCommon?.fmtCoord ? global.AstroCommon.fmtCoord(la, lo, 2) : `${Number(la).toFixed(2)}, ${Number(lo).toFixed(2)}`;
+    const coordSummary = `${inp.locationName || '自定义坐标'} · ${fmtC(inp.lat, inp.lon)}`;
 
     return `
       <div class="cf-row-name">
@@ -616,7 +617,10 @@
       if (!pStatus) return;
       const nm = form.elements.locationName.value.trim() || '自定义坐标';
       const la = Number(form.elements.lat.value), lo = Number(form.elements.lon.value);
-      pStatus.textContent = `${nm} · ${Number.isFinite(la) ? la.toFixed(2) : '—'}°N, ${Number.isFinite(lo) ? lo.toFixed(2) : '—'}°E`;
+      const coordTxt = (Number.isFinite(la) && Number.isFinite(lo))
+        ? (global.AstroCommon?.fmtCoord ? global.AstroCommon.fmtCoord(la, lo, 2) : `${la.toFixed(2)}, ${lo.toFixed(2)}`)
+        : '—';
+      pStatus.textContent = `${nm} · ${coordTxt}`;
     };
     form.elements.lat?.addEventListener('input', updateCoordChip);
     form.elements.lon?.addEventListener('input', updateCoordChip);
@@ -689,7 +693,7 @@
             const near = global.ChinaGeoDB?.findNearest ? global.ChinaGeoDB.findNearest(lat, lon, 120) : null;
             const tzGuess = Math.round((-new Date().getTimezoneOffset() / 60) * 2) / 2;
             applyPlace({
-              name: near ? (near.dist || near.city || near.label) : `${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`,
+              name: near ? (near.dist || near.city || near.label) : (global.AstroCommon?.fmtCoord ? global.AstroCommon.fmtCoord(lat, lon, 2) : `${lat.toFixed(2)}, ${lon.toFixed(2)}`),
               lat, lon, tz: near ? 8 : tzGuess,
             });
             showErr('');
@@ -881,13 +885,41 @@
     dlg.querySelectorAll('[data-close-dialog]').forEach(b => { b.onclick = () => dlg.close(); });
     const sEl = dlg.querySelector('#lib-search');
     if (sEl) {
-      sEl.oninput = () => {
+      let composing = false;
+      const updateLibListOnly = () => {
         uiState.query = sEl.value;
-        const pos = sEl.selectionStart;
-        rerender();
-        const ns = dlg.querySelector('#lib-search');
-        if (ns) { ns.focus(); ns.setSelectionRange(pos, pos); }
+        const listEl = dlg.querySelector('.lib-list');
+        if (!listEl) { rerender(); return; }
+        const tmp = document.createElement('div');
+        tmp.innerHTML = renderLibraryDialog(uiState);
+        const nextList = tmp.querySelector('.lib-list');
+        if (nextList) {
+          listEl.innerHTML = nextList.innerHTML;
+          listEl.querySelectorAll('[data-lib-load]').forEach(b => {
+            b.onclick = () => { dlg.close(); handlers.onLoad?.(b.dataset.libLoad); };
+          });
+          listEl.querySelectorAll('[data-lib-edit]').forEach(b => {
+            b.onclick = () => { dlg.close(); handlers.onEdit?.(b.dataset.libEdit); };
+          });
+          listEl.querySelectorAll('[data-lib-def]').forEach(b => {
+            b.onclick = () => { lib.setDefault(b.dataset.libDef); handlers.onChanged?.('已设为默认命例'); rerender(); };
+          });
+          listEl.querySelectorAll('[data-lib-del]').forEach(b => {
+            b.onclick = () => {
+              const id = b.dataset.libDel;
+              const rec = lib.get(id);
+              if (!rec) return;
+              if (lib.remove(id)) {
+                handlers.onDelete?.(id, rec.name);
+                rerender();
+              }
+            };
+          });
+        }
       };
+      sEl.addEventListener('compositionstart', () => { composing = true; });
+      sEl.addEventListener('compositionend', () => { composing = false; updateLibListOnly(); });
+      sEl.oninput = () => { if (!composing) updateLibListOnly(); };
     }
     dlg.querySelectorAll('[data-lib-grp]').forEach(b => {
       b.onclick = () => { uiState.group = b.dataset.libGrp; rerender(); };

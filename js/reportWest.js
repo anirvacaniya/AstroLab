@@ -417,7 +417,7 @@
           [...natal, ...axes].forEach((target, j) => {
             for (const a of angles) {
               const err = Math.abs(dist(lon, target) - a);
-              if (err <= 1 && !(k === j && a === 0)) links.push([method, P[k], points[j], a + '°', deg(err)]);
+              if (err <= 1 && !(k === j && a === 0 && (method === '太阳弧' || age < 1e-4))) links.push([method, P[k], points[j], a + '°', deg(err)]);
             }
           });
         }
@@ -474,7 +474,7 @@
       c.westCharts=civil.westCharts;
       // The shared index still describes January–December of the selected civil year.
       c.event=(system,a,label,b=a)=>{
-        if(a<civil.end && b>=civil.start)civil.event(system,a,label,b);
+        if(a<civil.end && (b===a?a>=civil.start:b>civil.start))civil.event(system,a,label,b);
       };
     }
     const { natal: l, hp, houses, axes, birth } = c,

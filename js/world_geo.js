@@ -13,7 +13,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     'ny': 'New York City',
     'la': 'Los Angeles',
     'sf': 'San Francisco',
-    'dc': 'Washington, D.C.',
+    'dc': 'Washington',
     'kl': 'Kuala Lumpur',
     'hcmc': 'Ho Chi Minh City',
   };
@@ -68,12 +68,16 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     return (zh || en) + '（' + cn + '）';
   }
 
+  const foldLat = s => String(s || '').toLowerCase()
+    .replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/[’‘]/g, "'")
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
   function search(q, opts) {
-    const raw = String(q || '').trim().toLowerCase();
+    const raw = foldLat(String(q || '').trim());
     if (!raw) return [];
     const limit = Math.max(1, Math.min(30, Number(opts?.limit) || 10));
     const dateStr = opts?.date || '';
-    const aliasTarget = (ALIASES[raw] || '').toLowerCase();
+    const aliasTarget = foldLat(ALIASES[raw] || '');
     const hits = [];
 
     for (let i = 0; i < DATA.length; i++) {
@@ -82,7 +86,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       const en = row[1];
       const cc = row[2];
       const zhL = zh ? zh.toLowerCase() : '';
-      const enL = en.toLowerCase();
+      const enL = foldLat(en);
       const cnName = (CC[cc] || cc).toLowerCase();
 
       let rank = -1;

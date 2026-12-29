@@ -304,7 +304,10 @@
         const rem = (v % 30) * 60;
         return `${SIGNS_CN[s]} ${pad2(Math.floor(rem / 60))}°${pad2(Math.floor(rem % 60))}'`;
       };
-      const timeStr = E.jdToLocalStr(jd, srLoc.tz, 0).slice(0, 16);
+      const rv = E.revjul(jd);
+      const retDate = `${rv.y}-${pad2(rv.m)}-${pad2(rv.d)}`;
+      const effTz = (srLoc.tzName && global.WorldGeoDB?.getTzOffset) ? global.WorldGeoDB.getTzOffset(srLoc.tzName, retDate) : srLoc.tz;
+      const timeStr = E.jdToLocalStr(jd, effTz, 0).slice(0, 16);
       return {
         label: `太阳返照 · ${ty}年 · ${srLoc.name}`,
         srInfo: {
@@ -337,7 +340,10 @@
         const rem = (v % 30) * 60;
         return `${SIGNS_CN[s]} ${pad2(Math.floor(rem / 60))}°${pad2(Math.floor(rem % 60))}'`;
       };
-      const timeStr = E.jdToLocalStr(jd, srLoc.tz, 0).slice(0, 16);
+      const rv = E.revjul(jd);
+      const retDate = `${rv.y}-${pad2(rv.m)}-${pad2(rv.d)}`;
+      const effTz = (srLoc.tzName && global.WorldGeoDB?.getTzOffset) ? global.WorldGeoDB.getTzOffset(srLoc.tzName, retDate) : srLoc.tz;
+      const timeStr = E.jdToLocalStr(jd, effTz, 0).slice(0, 16);
       return {
         label: `月亮返照 · ${timeStr.slice(0, 7)} · ${srLoc.name}`,
         lrInfo: {
@@ -992,7 +998,7 @@
         [150, 75], [75, 27], [29, 75], [75, 150], [29, 225], [75, 273],
         [150, 225], [225, 273], [271, 225], [225, 150], [271, 75], [225, 27],
       ];
-      const uid = `ni-${vargaIdx}`;
+      const uid = `ni-${opts.slot || vargaIdx}-${vargaIdx}`;
       let defs = '', fills = '', rings = '', texts = '';
       for (let h = 0; h < 12; h++) {
         const s = (asSign + h) % 12;
@@ -1051,7 +1057,7 @@
             const savPart = r.sav != null ? `<tspan class="ni-sav${savCls}">·${r.sav}</tspan>` : '';
             gInner += `<text class="ni-sign" x="${cx}" y="${ty}" text-anchor="middle">${r.sign}${savPart}</text>`;
           } else if (r.type === 'planets') {
-            const spans = r.items.map(k => `<tspan class="ni-p${selPlanet === k ? ' is-sel' : ''}" data-vplanet="${k}">${cnMap[k]}</tspan>`).join(' ');
+            const spans = r.items.map(k => `<tspan class="ni-p${selPlanet === k ? ' is-sel' : ''}" data-vplanet="${k}" role="button" tabindex="0">${cnMap[k]}</tspan>`).join(' ');
             gInner += `<text class="ni-bodies" x="${cx}" y="${ty}" text-anchor="middle">${spans}</text>`;
           } else {
             gInner += `<text class="ni-tags" x="${cx}" y="${ty}" text-anchor="middle">${r.items.map(tagCn).join(' ')}</text>`;

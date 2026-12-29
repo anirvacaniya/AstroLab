@@ -407,16 +407,17 @@
         if (countEl) countEl.textContent = shown === allRows.length ? `${shown} 条` : `${shown} / ${allRows.length} 条`;
       };
 
-      if (search) search.addEventListener('input', applyFilter);
+      if (search) search.addEventListener('input', () => { if (scroll) scroll.style.minHeight = ''; applyFilter(); });
       const facetRail = deck.querySelector('.st-facets');
       deck.querySelectorAll('[data-st-facet]').forEach(btn => {
         btn.addEventListener('click', () => {
           const prev = readRail(facetRail);
           activeFacet = btn.dataset.stFacet;
           deck.querySelectorAll('[data-st-facet]').forEach(b => b.classList.toggle('active', b === btn));
-          const min=visibleHeight(scroll);
+          const min = activeFacet === 'all' && !search?.value ? 0 : visibleHeight(scroll);
+          if (scroll) scroll.style.minHeight = '';
           applyFilter();
-          if(scroll)scroll.style.minHeight=min+'px';
+          if (scroll && min > 0) scroll.style.minHeight = min + 'px';
           syncRail(facetRail, prev);
         });
       });

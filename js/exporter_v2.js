@@ -15,16 +15,16 @@
   // Memoize AstroReport.build & rendered export profiles per chart+options (LRU max 8 entries)
   const reportCache = new Map();
   const profileCache = new Map();
-  function profileKey(kind, data, yr) {
+  function profileKey(kind, data, yr, west) {
     const i = data.input || {};
     return JSON.stringify([
       kind, i.name || '', i.locationName || '', i.province || '', i.city || '',
       i.year, i.month, i.day, i.hour, i.minute, i.second || 0, i.tz, i.lat, i.lon, i.gender,
-      i.uncertaintyMinutes || 0, yr,
+      i.uncertaintyMinutes || 0, yr, west || null,
     ]);
   }
-  function getCachedProfile(kind, data, yr, fn) {
-    const k = profileKey(kind, data, yr);
+  function getCachedProfile(kind, data, yr, west, fn) {
+    const k = profileKey(kind, data, yr, west);
     if (profileCache.has(k)) return profileCache.get(k);
     const val = fn();
     profileCache.set(k, val);
@@ -37,6 +37,7 @@
       i.name || '', i.locationName || '', i.province || '', i.city || '',
       i.year, i.month, i.day, i.hour, i.minute, i.second || 0, i.tz, i.lat, i.lon, i.gender,
       i.uncertaintyMinutes || 0,
+      opts.minutes ?? null,
       opts.year, opts.month || 0, opts.day || 0,
       opts.annual === true ? 'ALL' : (Array.isArray(opts.annual) ? [...opts.annual].sort() : []),
       opts.daily === true ? 'ALL' : (Array.isArray(opts.daily) ? [...opts.daily].sort() : null),
@@ -53,6 +54,9 @@
     }
     const month = Number(options.month || 0);
     const day = Number(options.day || 1);
+    const minutes = options.minutes == null || options.minutes === '' || Number(options.minutes) === 0
+      ? undefined
+      : Number(options.minutes);
     const annual = options.annual === true
       ? [...SYSTEMS]
       : (Array.isArray(options.annual) ? options.annual.filter(k => SYSTEMS.includes(k)) : []);
@@ -68,6 +72,7 @@
       year,
       month,
       day,
+      minutes,
       annual,
       daily,
       fullTransits: (options.fullTransits === true || (Array.isArray(daily) && daily.includes('western'))) && annual.includes('western'),
@@ -183,7 +188,7 @@
 
   function buildFastWorkspace(data, options = {}) {
     const E = global.MultiSystemExporter;
-    const opts = { ...normalizeOptions(options), annual: [...SYSTEMS], fullTransits: true, yearTables: true };
+    const opts = { ...normalizeOptions(options), annual: [...SYSTEMS], daily: null, fullTransits: true, yearTables: true };
     const report = getSharedReport(data, opts);
     return E.getWorkspace(data, { ...opts, _report: report });
   }
@@ -193,15 +198,19 @@
   // -------------------------------------------------------------------------
   function buildAiCompactMd(data, options = {}) {
     const opts = normalizeOptions(options);
-    return getCachedProfile('ai', data, opts.year, () => {
+    return getCachedProfile('ai', data, opts.year, opts.west?.period === 'birthday' ? opts.west : null, () => {
     const yr = opts.year;
     const lo = yr - 10, hi = yr + 10;
     const inp = data.input;
     const { vedic: v, western: w, bazi: b, ziwei: z, qizheng: q } = data;
     const C = global.AstroCommon;
     // Use fast pre-warmed 10-year transit scanner when available (~0ms vs 270ms full report!)
-    const fastTr = global.AstroLabCharts?.scanOuterTransitsFast ? global.AstroLabCharts.scanOuterTransitsFast(data, yr) : null;
+    const fastTr = opts.west?.period !== 'birthday' && global.AstroLabCharts?.scanOuterTransitsFast
+      ? global.AstroLabCharts.scanOuterTransitsFast(data, yr) : null;
     const report = fastTr ? null : getSharedReport(data, { ...opts, annual: ['western'], fullTransits: false });
+    const uncVal = Number(inp.uncertaintyMinutes);
+    const hasUnc = Number.isFinite(uncVal) && uncVal >= 1;
+    const uncInRange = hasUnc && inp.year >= 1800 && inp.year <= 2200;
 
     const out = [];
     // Clean YAML Frontmatter for LLM parsers & agent pipelines (JSON.stringify guarantees valid YAML 1.2 escaping)
@@ -214,7 +223,7 @@
     out.push(`utc_offset: ${JSON.stringify(C.utcOffset(inp.tz))}`);
     out.push(`coords: [${Number(inp.lat).toFixed(4)}, ${Number(inp.lon).toFixed(4)}]`);
     if (inp.locationName) out.push(`location: ${JSON.stringify(String(inp.locationName))}`);
-    if (inp.uncertaintyMinutes) out.push(`birth_uncertainty_min: ${Number(inp.uncertaintyMinutes)}`);
+    if (hasUnc) out.push(`birth_uncertainty_min: ${Math.round(uncVal)}`);
     out.push(`focus_year: ${yr}`);
     out.push(`timing_window: "${lo}-${hi}"`);
     out.push('systems: [vedic, western, bazi, ziwei, qizheng]');
@@ -227,8 +236,8 @@
     const zwOutOfRange = Boolean(z.meta.lunarOutOfRange);
     out.push('## 0. 天文基准与五系总览');
     out.push(mdTable(['维度', '关键指标'], [
-      ['出生时刻', `${stampOf(inp)} (${C.utcOffset(inp.tz)})${inp.uncertaintyMinutes ? ` · 误差 ±${inp.uncertaintyMinutes} 分钟` : ''} · 真太阳时 ${v.astro.tstStr} · 均时差 ${v.astro.eotSec}s`],
-      ['出生误差扫描', inp.uncertaintyMinutes ? `已扫描 ±${inp.uncertaintyMinutes} 分钟（变化项见 0.2）` : '未设置误差分钟数（未检查临界换盘）'],
+      ['出生时刻', `${stampOf(inp)} (${C.utcOffset(inp.tz)})${hasUnc ? ` · 误差 ±${Math.round(uncVal)} 分钟` : ''} · 真太阳时 ${v.astro.tstStr} · 均时差 ${v.astro.eotSec}s`],
+      ['出生误差扫描', hasUnc ? (uncInRange ? `已扫描 ±${Math.round(uncVal)} 分钟（变化项见 0.2）` : `超出 1800–2200 范围未扫描`) : '未设置误差分钟数（未检查临界换盘）'],
       ...(inp.locationName ? [['出生地点', `${escMdLiteral(inp.locationName)}（${Number(inp.lat).toFixed(4)}, ${Number(inp.lon).toFixed(4)}）`]] : []),
       ['视日出 / 视日落 / 昼长', `${v.astro.riseApp} / ${v.astro.setApp} / ${v.astro.dayDurApp}${v.astro.solarNote ? `（${v.astro.solarNote}）` : ''}`],
       ['印占核心', `上升 ${v.d1Rows[0].lahFmt} · 月亮 ${v.d1Rows[2].lahFmt} · ${v.astro.moonNakJh}（True Citra 月宿 / D-1 按 Lahiri）· 余限 ${v.astro.dasaBalance}`],
@@ -348,7 +357,9 @@
         }
       }
     }
-    const birthLunarYr = !zwOutOfRange ? E.solarToLunar(inp.year, inp.month, inp.day).lunarYear : null;
+    const birthLunarYr = !zwOutOfRange
+      ? (Number.parseInt(z.liuNianRows?.[0]?.yearStr, 10) || E.solarToLunar(inp.year, inp.month, inp.day).lunarYear)
+      : null;
     const preCnyLabel = (!lStartOor && lJan1.lunarYear < yr && (yr > inp.year || (birthLunarYr != null && birthLunarYr < yr)))
       ? `${lJan1.lunarYear} ${GZ60_ZW[((lJan1.lunarYear - 4) % 60 + 60) % 60]}（春节前） → `
       : '';
@@ -932,7 +943,7 @@
   // -------------------------------------------------------------------------
   function buildStructuredJson(data, options = {}) {
     const opts = normalizeOptions(options);
-    return getCachedProfile('json', data, opts.year, () => {
+    return getCachedProfile('json', data, opts.year, null, () => {
     const yr = opts.year;
     const inp = data.input;
     const { vedic: v, western: w, bazi: b, ziwei: z, qizheng: q } = data;

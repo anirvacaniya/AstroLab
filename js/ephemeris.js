@@ -77,6 +77,35 @@
       const frac = (yFloat - 1900) - idx;
       return data[idx] * (1 - frac) + data[idx + 1] * frac;
     }
+    // Piecewise Espenak & Meeus polynomials anchored continuously at EPHEM_DATA endpoints (1900 & 2110)
+    if (yFloat < 1900) {
+      let val;
+      if (yFloat < 1860) {
+        const t = yFloat - 1800;
+        val = 13.72 - 0.332447 * t + 0.0068612 * t * t + 0.0041116 * t * t * t
+          - 0.00037436 * t * t * t * t + 0.0000121272 * t * t * t * t * t
+          - 0.0000001699 * t * t * t * t * t * t + 0.000000000875 * t * t * t * t * t * t * t;
+      } else {
+        const t = yFloat - 1860;
+        val = 7.62 + 0.5737 * t - 0.251754 * t * t + 0.01680668 * t * t * t
+          - 0.0004473624 * t * t * t * t + (t * t * t * t * t) / 233174;
+      }
+      if (data) {
+        const at1900 = 7.62 + 0.5737 * 40 - 0.251754 * 1600 + 0.01680668 * 64000
+          - 0.0004473624 * 2560000 + 102400000 / 233174;
+        const delta = data[0] - at1900;
+        const blend = yFloat > 1860 ? (yFloat - 1860) / 40 : 0;
+        val += delta * blend;
+      }
+      return val;
+    }
+    const u = (yFloat - 2050) / 100.0;
+    const post = -20 + 32 * u * u;
+    if (data) {
+      const u0 = (2110 - 2050) / 100.0;
+      const base = data[data.length - 1] - (-20 + 32 * u0 * u0);
+      return post + base;
+    }
     const t = (yFloat - 2000) / 100.0;
     return 62.92 + 32.217 * t + 55.89 * t * t;
   }

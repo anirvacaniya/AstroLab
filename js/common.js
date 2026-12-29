@@ -81,8 +81,12 @@
   }
 
   function fmtSigned(val, suffix = '') {
-    const n = Number(val);
-    const s = Number.isFinite(n) && n >= 0 ? `+${val}` : String(val);
+    if (val == null) return `—${suffix}`;
+    const raw = String(val).trim();
+    if (!raw) return `—${suffix}`;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return `${raw}${suffix}`;
+    const s = n > 0 || (n === 0 && !raw.startsWith('-')) ? `+${raw}` : raw;
     return `${s}${suffix}`;
   }
 

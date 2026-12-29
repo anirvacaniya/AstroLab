@@ -2565,8 +2565,12 @@ dialog#lab-library-dialog > .lib-foot { flex-shrink: 0; }
   }
 
   function fmtSigned(val, suffix = '') {
-    const n = Number(val);
-    const s = Number.isFinite(n) && n >= 0 ? `+${val}` : String(val);
+    if (val == null) return `—${suffix}`;
+    const raw = String(val).trim();
+    if (!raw) return `—${suffix}`;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return `${raw}${suffix}`;
+    const s = n > 0 || (n === 0 && !raw.startsWith('-')) ? `+${raw}` : raw;
     return `${s}${suffix}`;
   }
 
@@ -2942,6 +2946,35 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
       const idx = Math.floor(yFloat - 1900);
       const frac = (yFloat - 1900) - idx;
       return data[idx] * (1 - frac) + data[idx + 1] * frac;
+    }
+    // Piecewise Espenak & Meeus polynomials anchored continuously at EPHEM_DATA endpoints (1900 & 2110)
+    if (yFloat < 1900) {
+      let val;
+      if (yFloat < 1860) {
+        const t = yFloat - 1800;
+        val = 13.72 - 0.332447 * t + 0.0068612 * t * t + 0.0041116 * t * t * t
+          - 0.00037436 * t * t * t * t + 0.0000121272 * t * t * t * t * t
+          - 0.0000001699 * t * t * t * t * t * t + 0.000000000875 * t * t * t * t * t * t * t;
+      } else {
+        const t = yFloat - 1860;
+        val = 7.62 + 0.5737 * t - 0.251754 * t * t + 0.01680668 * t * t * t
+          - 0.0004473624 * t * t * t * t + (t * t * t * t * t) / 233174;
+      }
+      if (data) {
+        const at1900 = 7.62 + 0.5737 * 40 - 0.251754 * 1600 + 0.01680668 * 64000
+          - 0.0004473624 * 2560000 + 102400000 / 233174;
+        const delta = data[0] - at1900;
+        const blend = yFloat > 1860 ? (yFloat - 1860) / 40 : 0;
+        val += delta * blend;
+      }
+      return val;
+    }
+    const u = (yFloat - 2050) / 100.0;
+    const post = -20 + 32 * u * u;
+    if (data) {
+      const u0 = (2110 - 2050) / 100.0;
+      const base = data[data.length - 1] - (-20 + 32 * u0 * u0);
+      return post + base;
     }
     const t = (yFloat - 2000) / 100.0;
     return 62.92 + 32.217 * t + 55.89 * t * t;
@@ -8336,7 +8369,8 @@ SOFTWARE.
         leaf.startsWith(q) ? 2 : [...names].some(n=>n.includes(q)) ? 3 : -1;
       if (rank>=0) buckets[rank].push(item);
     }
-    return buckets.flat().slice(0,limit);
+    const n = Number(limit);
+    return n <= 0 ? [] : buckets.flat().slice(0, Number.isFinite(n) ? n : 12);
   }
   function haversineKm(lat1, lon1, lat2, lon2) {
     const toRad = d => d * Math.PI / 180;
@@ -8391,7 +8425,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     'ny': 'New York City',
     'la': 'Los Angeles',
     'sf': 'San Francisco',
-    'dc': 'Washington, D.C.',
+    'dc': 'Washington',
     'kl': 'Kuala Lumpur',
     'hcmc': 'Ho Chi Minh City',
   };
@@ -8446,12 +8480,16 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     return (zh || en) + '（' + cn + '）';
   }
 
+  const foldLat = s => String(s || '').toLowerCase()
+    .replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/[’‘]/g, "'")
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
   function search(q, opts) {
-    const raw = String(q || '').trim().toLowerCase();
+    const raw = foldLat(String(q || '').trim());
     if (!raw) return [];
     const limit = Math.max(1, Math.min(30, Number(opts?.limit) || 10));
     const dateStr = opts?.date || '';
-    const aliasTarget = (ALIASES[raw] || '').toLowerCase();
+    const aliasTarget = foldLat(ALIASES[raw] || '');
     const hits = [];
 
     for (let i = 0; i < DATA.length; i++) {
@@ -8460,7 +8498,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       const en = row[1];
       const cc = row[2];
       const zhL = zh ? zh.toLowerCase() : '';
-      const enL = en.toLowerCase();
+      const enL = foldLat(en);
       const cnName = (CC[cc] || cc).toLowerCase();
 
       let rank = -1;
@@ -8774,7 +8812,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       return tracks.get(id);
     }
     const event = (sys, t, label, e = t) => {
-      if (t < end && e >= start) events.push({ sys, t: Math.max(t, start), e: Math.min(end, e), label });
+      if (t < end && (e === t ? t >= start : e > start)) events.push({ sys, t: Math.max(t, start), e: Math.min(end, e), label });
     };
     return {
       d,
@@ -8977,12 +9015,16 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         const seq = [values[0]];
         for (let k = 1; k < values.length; k++) if (values[k] !== values[k - 1]) seq.push(values[k]);
         fieldRuns[key] = seq;
-        rows.push([
-          key,
-          uniq(values).length,
-          values[0] + ' → ' + baseFields[key] + ' → ' + values.at(-1),
-          '窗口首、出生、窗口尾',
-        ]);
+        if (uniq(values).length > 1) {
+          rows.push([
+            key,
+            uniq(values).length,
+            values[0] + ' → ' + baseFields[key] + ' → ' + values.at(-1),
+            '窗口首、出生、窗口尾',
+          ]);
+        } else {
+          stable.push(key);
+        }
         continue;
       }
       const seq = [values[0]];
@@ -9149,7 +9191,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     const minutes = opts.minutes ?? d.input.uncertaintyMinutes;
     const o = {
       year: Number(opts.year ?? new Date().getFullYear()),
-      minutes: minutes == null || minutes === '' ? null : Number(minutes),
+      minutes: minutes == null || minutes === '' || Number(minutes) === 0 ? null : Number(minutes),
       month: Number(opts.month ?? 0),
       day: Number(opts.day ?? 1),
       annual: opts.annual == null || opts.annual === true ? Object.keys(names) :
@@ -10899,7 +10941,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
           [...natal, ...axes].forEach((target, j) => {
             for (const a of angles) {
               const err = Math.abs(dist(lon, target) - a);
-              if (err <= 1 && !(k === j && a === 0)) links.push([method, P[k], points[j], a + '°', deg(err)]);
+              if (err <= 1 && !(k === j && a === 0 && (method === '太阳弧' || age < 1e-4))) links.push([method, P[k], points[j], a + '°', deg(err)]);
             }
           });
         }
@@ -10956,7 +10998,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       c.westCharts=civil.westCharts;
       // The shared index still describes January–December of the selected civil year.
       c.event=(system,a,label,b=a)=>{
-        if(a<civil.end && b>=civil.start)civil.event(system,a,label,b);
+        if(a<civil.end && (b===a?a>=civil.start:b>civil.start))civil.event(system,a,label,b);
       };
     }
     const { natal: l, hp, houses, axes, birth } = c,
@@ -11304,8 +11346,8 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       Li: '天秤', Sc: '天蝎', Sg: '射手', Cp: '摩羯', Aq: '水瓶', Pi: '双鱼',
     };
     const LORD_CN = {
-      Sun: '太阳', Moon: '月亮', Merc: '水星', Ven: '金星', Mars: '火星',
-      Jup: '木星', Sat: '土星', Rah: '罗睺', Ket: '计都',
+      Sun: '太阳', Moon: '月亮', Merc: '水星', Mer: '水星', Ven: '金星', Mars: '火星',
+      Jup: '木星', Sat: '土星', Rah: '罗睺', Rahu: '罗睺', Ket: '计都', Ketu: '计都',
       Su: '太阳', Mo: '月亮', Me: '水星', Ve: '金星', Ma: '火星',
       Ju: '木星', Sa: '土星', Ra: '罗睺', Ke: '计都',
     };
@@ -11676,6 +11718,12 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       }
 
       // 4) Tajaka Aspects & Yogas (Ithasala / Muthashila / Kamboola / Ishrafa)
+      const isTajakaApplying = (i, j, ang, orb) => {
+        const eps = 1e-4;
+        const dNow = Math.abs(dist(pLons[i], pLons[j]) - ang);
+        const dNext = Math.abs(dist(N(pLons[i] + pSpd[i] * eps), N(pLons[j] + pSpd[j] * eps)) - ang);
+        return dNext < dNow && orb > 1e-6;
+      };
       const moonAppliesTo = new Set();
       for (const b of [0, 2, 3, 4, 5, 6]) {
         const dAng = dist(pLons[1], pLons[b]);
@@ -11683,8 +11731,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         for (const [ang] of TAJAKA_ASP) {
           const orb = Math.abs(dAng - ang);
           if (orb <= maxOrb) {
-            const dLater = Math.abs(dist(N(pLons[1] + pSpd[1] * 0.05), N(pLons[b] + pSpd[b] * 0.05)) - ang);
-            if (dLater < orb) moonAppliesTo.add(b);
+            if (isTajakaApplying(1, b, ang, orb)) moonAppliesTo.add(b);
             break;
           }
         }
@@ -11696,8 +11743,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         for (const [ang, lbl] of TAJAKA_ASP) {
           const orb = Math.abs(dAng - ang);
           if (orb <= maxOrb) {
-            const dLater = Math.abs(dist(N(pLons[a] + pSpd[a] * 0.05), N(pLons[b] + pSpd[b] * 0.05)) - ang);
-            const applying = dLater < orb;
+            const applying = isTajakaApplying(a, b, ang, orb);
             let state = applying ? (orb <= 1 ? '紧入相（Muthashila）' : '入相（Ithasala）') : '出相（Ishrafa）';
             if (applying && a !== 1 && b !== 1 && (moonAppliesTo.has(a) || moonAppliesTo.has(b))) {
               state += ' · Kamboola';
@@ -13505,7 +13551,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     };
     if (Array.isArray(report.options.daily)) {
       const activeDaily = report.options.daily.filter(includes);
-      if (hasAnnual) {
+      if (hasAnnual && !report.options.month) {
         if (!activeDaily.length) {
           scope.push(year + ' 年年度轻量（未展开全年日级）');
         } else {
@@ -13706,7 +13752,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     },
     getWorkspace(data, options) {
       // Reading the live chart always retains every calculation.
-      options = {...options, annual: true, fullTransits: true, yearTables: true};
+      options = {...options, annual: true, daily: null, fullTransits: true, yearTables: true};
       const report = exportReport(data, options);
       const files = getAllMdFiles(data, options);
       return {
@@ -13748,16 +13794,16 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
   // Memoize AstroReport.build & rendered export profiles per chart+options (LRU max 8 entries)
   const reportCache = new Map();
   const profileCache = new Map();
-  function profileKey(kind, data, yr) {
+  function profileKey(kind, data, yr, west) {
     const i = data.input || {};
     return JSON.stringify([
       kind, i.name || '', i.locationName || '', i.province || '', i.city || '',
       i.year, i.month, i.day, i.hour, i.minute, i.second || 0, i.tz, i.lat, i.lon, i.gender,
-      i.uncertaintyMinutes || 0, yr,
+      i.uncertaintyMinutes || 0, yr, west || null,
     ]);
   }
-  function getCachedProfile(kind, data, yr, fn) {
-    const k = profileKey(kind, data, yr);
+  function getCachedProfile(kind, data, yr, west, fn) {
+    const k = profileKey(kind, data, yr, west);
     if (profileCache.has(k)) return profileCache.get(k);
     const val = fn();
     profileCache.set(k, val);
@@ -13770,6 +13816,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       i.name || '', i.locationName || '', i.province || '', i.city || '',
       i.year, i.month, i.day, i.hour, i.minute, i.second || 0, i.tz, i.lat, i.lon, i.gender,
       i.uncertaintyMinutes || 0,
+      opts.minutes ?? null,
       opts.year, opts.month || 0, opts.day || 0,
       opts.annual === true ? 'ALL' : (Array.isArray(opts.annual) ? [...opts.annual].sort() : []),
       opts.daily === true ? 'ALL' : (Array.isArray(opts.daily) ? [...opts.daily].sort() : null),
@@ -13786,6 +13833,9 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     }
     const month = Number(options.month || 0);
     const day = Number(options.day || 1);
+    const minutes = options.minutes == null || options.minutes === '' || Number(options.minutes) === 0
+      ? undefined
+      : Number(options.minutes);
     const annual = options.annual === true
       ? [...SYSTEMS]
       : (Array.isArray(options.annual) ? options.annual.filter(k => SYSTEMS.includes(k)) : []);
@@ -13801,6 +13851,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       year,
       month,
       day,
+      minutes,
       annual,
       daily,
       fullTransits: (options.fullTransits === true || (Array.isArray(daily) && daily.includes('western'))) && annual.includes('western'),
@@ -13916,7 +13967,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
 
   function buildFastWorkspace(data, options = {}) {
     const E = global.MultiSystemExporter;
-    const opts = { ...normalizeOptions(options), annual: [...SYSTEMS], fullTransits: true, yearTables: true };
+    const opts = { ...normalizeOptions(options), annual: [...SYSTEMS], daily: null, fullTransits: true, yearTables: true };
     const report = getSharedReport(data, opts);
     return E.getWorkspace(data, { ...opts, _report: report });
   }
@@ -13926,15 +13977,19 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
   // -------------------------------------------------------------------------
   function buildAiCompactMd(data, options = {}) {
     const opts = normalizeOptions(options);
-    return getCachedProfile('ai', data, opts.year, () => {
+    return getCachedProfile('ai', data, opts.year, opts.west?.period === 'birthday' ? opts.west : null, () => {
     const yr = opts.year;
     const lo = yr - 10, hi = yr + 10;
     const inp = data.input;
     const { vedic: v, western: w, bazi: b, ziwei: z, qizheng: q } = data;
     const C = global.AstroCommon;
     // Use fast pre-warmed 10-year transit scanner when available (~0ms vs 270ms full report!)
-    const fastTr = global.AstroLabCharts?.scanOuterTransitsFast ? global.AstroLabCharts.scanOuterTransitsFast(data, yr) : null;
+    const fastTr = opts.west?.period !== 'birthday' && global.AstroLabCharts?.scanOuterTransitsFast
+      ? global.AstroLabCharts.scanOuterTransitsFast(data, yr) : null;
     const report = fastTr ? null : getSharedReport(data, { ...opts, annual: ['western'], fullTransits: false });
+    const uncVal = Number(inp.uncertaintyMinutes);
+    const hasUnc = Number.isFinite(uncVal) && uncVal >= 1;
+    const uncInRange = hasUnc && inp.year >= 1800 && inp.year <= 2200;
 
     const out = [];
     // Clean YAML Frontmatter for LLM parsers & agent pipelines (JSON.stringify guarantees valid YAML 1.2 escaping)
@@ -13947,7 +14002,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     out.push(`utc_offset: ${JSON.stringify(C.utcOffset(inp.tz))}`);
     out.push(`coords: [${Number(inp.lat).toFixed(4)}, ${Number(inp.lon).toFixed(4)}]`);
     if (inp.locationName) out.push(`location: ${JSON.stringify(String(inp.locationName))}`);
-    if (inp.uncertaintyMinutes) out.push(`birth_uncertainty_min: ${Number(inp.uncertaintyMinutes)}`);
+    if (hasUnc) out.push(`birth_uncertainty_min: ${Math.round(uncVal)}`);
     out.push(`focus_year: ${yr}`);
     out.push(`timing_window: "${lo}-${hi}"`);
     out.push('systems: [vedic, western, bazi, ziwei, qizheng]');
@@ -13960,8 +14015,8 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     const zwOutOfRange = Boolean(z.meta.lunarOutOfRange);
     out.push('## 0. 天文基准与五系总览');
     out.push(mdTable(['维度', '关键指标'], [
-      ['出生时刻', `${stampOf(inp)} (${C.utcOffset(inp.tz)})${inp.uncertaintyMinutes ? ` · 误差 ±${inp.uncertaintyMinutes} 分钟` : ''} · 真太阳时 ${v.astro.tstStr} · 均时差 ${v.astro.eotSec}s`],
-      ['出生误差扫描', inp.uncertaintyMinutes ? `已扫描 ±${inp.uncertaintyMinutes} 分钟（变化项见 0.2）` : '未设置误差分钟数（未检查临界换盘）'],
+      ['出生时刻', `${stampOf(inp)} (${C.utcOffset(inp.tz)})${hasUnc ? ` · 误差 ±${Math.round(uncVal)} 分钟` : ''} · 真太阳时 ${v.astro.tstStr} · 均时差 ${v.astro.eotSec}s`],
+      ['出生误差扫描', hasUnc ? (uncInRange ? `已扫描 ±${Math.round(uncVal)} 分钟（变化项见 0.2）` : `超出 1800–2200 范围未扫描`) : '未设置误差分钟数（未检查临界换盘）'],
       ...(inp.locationName ? [['出生地点', `${escMdLiteral(inp.locationName)}（${Number(inp.lat).toFixed(4)}, ${Number(inp.lon).toFixed(4)}）`]] : []),
       ['视日出 / 视日落 / 昼长', `${v.astro.riseApp} / ${v.astro.setApp} / ${v.astro.dayDurApp}${v.astro.solarNote ? `（${v.astro.solarNote}）` : ''}`],
       ['印占核心', `上升 ${v.d1Rows[0].lahFmt} · 月亮 ${v.d1Rows[2].lahFmt} · ${v.astro.moonNakJh}（True Citra 月宿 / D-1 按 Lahiri）· 余限 ${v.astro.dasaBalance}`],
@@ -14081,7 +14136,9 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         }
       }
     }
-    const birthLunarYr = !zwOutOfRange ? E.solarToLunar(inp.year, inp.month, inp.day).lunarYear : null;
+    const birthLunarYr = !zwOutOfRange
+      ? (Number.parseInt(z.liuNianRows?.[0]?.yearStr, 10) || E.solarToLunar(inp.year, inp.month, inp.day).lunarYear)
+      : null;
     const preCnyLabel = (!lStartOor && lJan1.lunarYear < yr && (yr > inp.year || (birthLunarYr != null && birthLunarYr < yr)))
       ? `${lJan1.lunarYear} ${GZ60_ZW[((lJan1.lunarYear - 4) % 60 + 60) % 60]}（春节前） → `
       : '';
@@ -14665,7 +14722,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
   // -------------------------------------------------------------------------
   function buildStructuredJson(data, options = {}) {
     const opts = normalizeOptions(options);
-    return getCachedProfile('json', data, opts.year, () => {
+    return getCachedProfile('json', data, opts.year, null, () => {
     const yr = opts.year;
     const inp = data.input;
     const { vedic: v, western: w, bazi: b, ziwei: z, qizheng: q } = data;
@@ -15090,7 +15147,10 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         const rem = (v % 30) * 60;
         return `${SIGNS_CN[s]} ${pad2(Math.floor(rem / 60))}°${pad2(Math.floor(rem % 60))}'`;
       };
-      const timeStr = E.jdToLocalStr(jd, srLoc.tz, 0).slice(0, 16);
+      const rv = E.revjul(jd);
+      const retDate = `${rv.y}-${pad2(rv.m)}-${pad2(rv.d)}`;
+      const effTz = (srLoc.tzName && global.WorldGeoDB?.getTzOffset) ? global.WorldGeoDB.getTzOffset(srLoc.tzName, retDate) : srLoc.tz;
+      const timeStr = E.jdToLocalStr(jd, effTz, 0).slice(0, 16);
       return {
         label: `太阳返照 · ${ty}年 · ${srLoc.name}`,
         srInfo: {
@@ -15123,7 +15183,10 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         const rem = (v % 30) * 60;
         return `${SIGNS_CN[s]} ${pad2(Math.floor(rem / 60))}°${pad2(Math.floor(rem % 60))}'`;
       };
-      const timeStr = E.jdToLocalStr(jd, srLoc.tz, 0).slice(0, 16);
+      const rv = E.revjul(jd);
+      const retDate = `${rv.y}-${pad2(rv.m)}-${pad2(rv.d)}`;
+      const effTz = (srLoc.tzName && global.WorldGeoDB?.getTzOffset) ? global.WorldGeoDB.getTzOffset(srLoc.tzName, retDate) : srLoc.tz;
+      const timeStr = E.jdToLocalStr(jd, effTz, 0).slice(0, 16);
       return {
         label: `月亮返照 · ${timeStr.slice(0, 7)} · ${srLoc.name}`,
         lrInfo: {
@@ -15778,7 +15841,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         [150, 75], [75, 27], [29, 75], [75, 150], [29, 225], [75, 273],
         [150, 225], [225, 273], [271, 225], [225, 150], [271, 75], [225, 27],
       ];
-      const uid = `ni-${vargaIdx}`;
+      const uid = `ni-${opts.slot || vargaIdx}-${vargaIdx}`;
       let defs = '', fills = '', rings = '', texts = '';
       for (let h = 0; h < 12; h++) {
         const s = (asSign + h) % 12;
@@ -15837,7 +15900,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
             const savPart = r.sav != null ? `<tspan class="ni-sav${savCls}">·${r.sav}</tspan>` : '';
             gInner += `<text class="ni-sign" x="${cx}" y="${ty}" text-anchor="middle">${r.sign}${savPart}</text>`;
           } else if (r.type === 'planets') {
-            const spans = r.items.map(k => `<tspan class="ni-p${selPlanet === k ? ' is-sel' : ''}" data-vplanet="${k}">${cnMap[k]}</tspan>`).join(' ');
+            const spans = r.items.map(k => `<tspan class="ni-p${selPlanet === k ? ' is-sel' : ''}" data-vplanet="${k}" role="button" tabindex="0">${cnMap[k]}</tspan>`).join(' ');
             gInner += `<text class="ni-bodies" x="${cx}" y="${ty}" text-anchor="middle">${spans}</text>`;
           } else {
             gInner += `<text class="ni-tags" x="${cx}" y="${ty}" text-anchor="middle">${r.items.map(tagCn).join(' ')}</text>`;
@@ -17427,16 +17490,17 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         if (countEl) countEl.textContent = shown === allRows.length ? `${shown} 条` : `${shown} / ${allRows.length} 条`;
       };
 
-      if (search) search.addEventListener('input', applyFilter);
+      if (search) search.addEventListener('input', () => { if (scroll) scroll.style.minHeight = ''; applyFilter(); });
       const facetRail = deck.querySelector('.st-facets');
       deck.querySelectorAll('[data-st-facet]').forEach(btn => {
         btn.addEventListener('click', () => {
           const prev = readRail(facetRail);
           activeFacet = btn.dataset.stFacet;
           deck.querySelectorAll('[data-st-facet]').forEach(b => b.classList.toggle('active', b === btn));
-          const min=visibleHeight(scroll);
+          const min = activeFacet === 'all' && !search?.value ? 0 : visibleHeight(scroll);
+          if (scroll) scroll.style.minHeight = '';
           applyFilter();
-          if(scroll)scroll.style.minHeight=min+'px';
+          if (scroll && min > 0) scroll.style.minHeight = min + 'px';
           syncRail(facetRail, prev);
         });
       });
@@ -18266,7 +18330,8 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     const curCat = rec?.category || '我的';
     const unc = Number(inp.uncertaintyMinutes || 0);
     const provs = global.ChinaGeoDB?.getProvinces ? global.ChinaGeoDB.getProvinces() : [];
-    const coordSummary = `${inp.locationName || '自定义坐标'} · ${Number(inp.lat).toFixed(2)}°N, ${Number(inp.lon).toFixed(2)}°E`;
+    const fmtC = (la, lo) => global.AstroCommon?.fmtCoord ? global.AstroCommon.fmtCoord(la, lo, 2) : `${Number(la).toFixed(2)}, ${Number(lo).toFixed(2)}`;
+    const coordSummary = `${inp.locationName || '自定义坐标'} · ${fmtC(inp.lat, inp.lon)}`;
 
     return `
       <div class="cf-row-name">
@@ -18536,7 +18601,10 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       if (!pStatus) return;
       const nm = form.elements.locationName.value.trim() || '自定义坐标';
       const la = Number(form.elements.lat.value), lo = Number(form.elements.lon.value);
-      pStatus.textContent = `${nm} · ${Number.isFinite(la) ? la.toFixed(2) : '—'}°N, ${Number.isFinite(lo) ? lo.toFixed(2) : '—'}°E`;
+      const coordTxt = (Number.isFinite(la) && Number.isFinite(lo))
+        ? (global.AstroCommon?.fmtCoord ? global.AstroCommon.fmtCoord(la, lo, 2) : `${la.toFixed(2)}, ${lo.toFixed(2)}`)
+        : '—';
+      pStatus.textContent = `${nm} · ${coordTxt}`;
     };
     form.elements.lat?.addEventListener('input', updateCoordChip);
     form.elements.lon?.addEventListener('input', updateCoordChip);
@@ -18609,7 +18677,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
             const near = global.ChinaGeoDB?.findNearest ? global.ChinaGeoDB.findNearest(lat, lon, 120) : null;
             const tzGuess = Math.round((-new Date().getTimezoneOffset() / 60) * 2) / 2;
             applyPlace({
-              name: near ? (near.dist || near.city || near.label) : `${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`,
+              name: near ? (near.dist || near.city || near.label) : (global.AstroCommon?.fmtCoord ? global.AstroCommon.fmtCoord(lat, lon, 2) : `${lat.toFixed(2)}, ${lon.toFixed(2)}`),
               lat, lon, tz: near ? 8 : tzGuess,
             });
             showErr('');
@@ -18801,13 +18869,41 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     dlg.querySelectorAll('[data-close-dialog]').forEach(b => { b.onclick = () => dlg.close(); });
     const sEl = dlg.querySelector('#lib-search');
     if (sEl) {
-      sEl.oninput = () => {
+      let composing = false;
+      const updateLibListOnly = () => {
         uiState.query = sEl.value;
-        const pos = sEl.selectionStart;
-        rerender();
-        const ns = dlg.querySelector('#lib-search');
-        if (ns) { ns.focus(); ns.setSelectionRange(pos, pos); }
+        const listEl = dlg.querySelector('.lib-list');
+        if (!listEl) { rerender(); return; }
+        const tmp = document.createElement('div');
+        tmp.innerHTML = renderLibraryDialog(uiState);
+        const nextList = tmp.querySelector('.lib-list');
+        if (nextList) {
+          listEl.innerHTML = nextList.innerHTML;
+          listEl.querySelectorAll('[data-lib-load]').forEach(b => {
+            b.onclick = () => { dlg.close(); handlers.onLoad?.(b.dataset.libLoad); };
+          });
+          listEl.querySelectorAll('[data-lib-edit]').forEach(b => {
+            b.onclick = () => { dlg.close(); handlers.onEdit?.(b.dataset.libEdit); };
+          });
+          listEl.querySelectorAll('[data-lib-def]').forEach(b => {
+            b.onclick = () => { lib.setDefault(b.dataset.libDef); handlers.onChanged?.('已设为默认命例'); rerender(); };
+          });
+          listEl.querySelectorAll('[data-lib-del]').forEach(b => {
+            b.onclick = () => {
+              const id = b.dataset.libDel;
+              const rec = lib.get(id);
+              if (!rec) return;
+              if (lib.remove(id)) {
+                handlers.onDelete?.(id, rec.name);
+                rerender();
+              }
+            };
+          });
+        }
       };
+      sEl.addEventListener('compositionstart', () => { composing = true; });
+      sEl.addEventListener('compositionend', () => { composing = false; updateLibListOnly(); });
+      sEl.oninput = () => { if (!composing) updateLibListOnly(); };
     }
     dlg.querySelectorAll('[data-lib-grp]').forEach(b => {
       b.onclick = () => { uiState.group = b.dataset.libGrp; rerender(); };
@@ -19559,7 +19655,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       srCustomLoc: null, srLocOpen: false, srQuery: '', selectedBody: null, maxOrb: 8, filterOpen: false,
       lrDate:null, swimYear: null, swimPlanet: '', enabledAspects: { '合': true, '拱': true, '六合': true, '刑': true, '冲': true },
     },
-    vedic: { rightVarga: 8, deckIdx: 0, chartStyle: 'south', selPlanet: null, overlays: { arudha: true, sl: false, sav: true }, sbMode: 'jhora', dashaSys: 'vimshottari', expMd: -1, expAd: -1 },
+    vedic: { rightVarga: -1, deckIdx: 0, chartStyle: 'south', selPlanet: null, overlays: { arudha: true, sl: false, sav: true }, sbMode: 'jhora', dashaSys: 'vimshottari', expMd: -1, expAd: -1 },
     ziwei: { selBi: null, chain: [], showTimeLayer: true, showLines:false },
     bazi: { dyGz: null, segIdx: -1, lnYr: null, selWx: null },
     qizheng: { age: null, selBody: null },
@@ -19702,7 +19798,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     Object.assign(state.west,{srCustomLoc:null,srLocOpen:false,srQuery:'',lrDate:null,
       swimYear:null,targetExplicit:false,targetTime:'00:00',targetDate:state.focusYear+'-01-01'});
     const d9Idx = state.data.vedic.vargaTable.findIndex(x => x.vKey === 'D-9');
-    if (d9Idx >= 0 && state.vedic.rightVarga === 8) state.vedic.rightVarga = d9Idx;
+    if (d9Idx >= 0 && state.vedic.rightVarga < 0) state.vedic.rightVarga = d9Idx;
     state.ziwei.selBi = state.data.ziwei.palaces[0].bi;
     state.ziwei.chain = [state.ziwei.selBi];
     state.bazi.dyGz = null;
@@ -19846,6 +19942,15 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     return out;
   }
 
+  function getReturnSearchDate(d) {
+    if (state.west.overlay === 'lr') return state.west.lrDate || state.west.targetDate || '';
+    const y = Number(String(state.west.targetDate || state.focusYear).slice(0, 4)) || state.focusYear;
+    const m = d.input.month || 1;
+    const maxD = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const day = Math.min(d.input.day || 1, maxD);
+    return `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
   function renderWesternTab(d) {
     const C = global.AstroLabCharts;
     const L = global.AstroLabLayout;
@@ -19857,7 +19962,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     const srYear = Number(String(state.west.targetDate || state.focusYear).slice(0, 4)) || state.focusYear;
     const lrYm = (state.west.lrDate||state.west.targetDate).slice(0,7);
     const isReturnMode = state.west.overlay === 'sr' || state.west.overlay === 'lr';
-    const srMatches = (isReturnMode && state.west.srLocOpen && F()?.searchPlaces) ? F().searchPlaces(state.west.srQuery) : [];
+    const srMatches = (isReturnMode && state.west.srLocOpen && F()?.searchPlaces) ? F().searchPlaces(state.west.srQuery, { date: getReturnSearchDate(d) }) : [];
     const aspKeys = ['合', '拱', '六合', '刑', '冲'];
     const overlays = [['natal', '本命'], ['transit', '行运'], ['sr', '太阳返照'], ['lr', '月亮返照'], ['progressed', '次限'], ['solararc', '太阳弧']];
     const westBodies = [
@@ -20073,8 +20178,8 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
           </select>
         </div>
         <div class="v-duo">
-          ${C.renderVedicSquareChart(v, 0, vs)}
-          ${C.renderVedicSquareChart(v, vs.rightVarga, vs)}
+          ${C.renderVedicSquareChart(v, 0, { ...vs, slot: 'left' })}
+          ${C.renderVedicSquareChart(v, vs.rightVarga >= 0 ? vs.rightVarga : 0, { ...vs, slot: 'right' })}
         </div>
         <div class="v-tools">
           <div class="seg-group v-style-seg" aria-label="印占盘式">
@@ -20468,7 +20573,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       rafId = 0;
       if (!ready || !stage.isConnected || !state.data) return;
       const frac = Math.max(0, Math.min(1, stage.scrollLeft / canvasW()));
-      const y = Math.max(minYr, Math.min(minYr + span, Math.floor(minYr + frac * span)));
+      const y = Math.max(minYr, Math.min(2200, minYr + span, Math.floor(minYr + frac * span)));
       if (y === lastYr) return;
       lastYr = y;
       state.focusYear = y;
@@ -20865,7 +20970,10 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       if (ds.wsrpick) {
         try {
           const loc = JSON.parse(ds.wsrpick);
-          state.west.srCustomLoc = { name: loc.name, lat: Number(loc.lat), lon: Number(loc.lon), tz: Number(loc.tz) };
+          state.west.srCustomLoc = {
+            name: loc.name, lat: Number(loc.lat), lon: Number(loc.lon),
+            tz: Number(loc.tz), ...(loc.tzName ? { tzName: loc.tzName } : {}),
+          };
           state.west.srQuery = '';
           state.west.srLocOpen = false;
           render();
@@ -21121,7 +21229,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         state.west.srQuery = e.target.value;
         const box = $('w-sr-matches');
         if (box && F()?.searchPlaces) {
-          const list = F().searchPlaces(state.west.srQuery);
+          const list = F().searchPlaces(state.west.srQuery, { date: state.data ? getReturnSearchDate(state.data) : '' });
           box.innerHTML = list.length
             ? list.map(m => `<button type="button" class="sr-match-btn" data-wsrpick="${escH(JSON.stringify(m))}">${escH(m.label)} <small>UTC${m.tz >= 0 ? '+' : ''}${m.tz}</small></button>`).join('')
             : (state.west.srQuery ? '<span class="sr-empty-hint">未找到匹配城市，可直接填写下方经纬度</span>' : '');
@@ -21145,6 +21253,19 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         const matHost = main.querySelector('.w-matrix-host');
         if (svgHost) svgHost.innerHTML = bi.svg;
         if (matHost) matHost.innerHTML = global.AstroLabCharts.renderWesternAspectMatrix(bi.computedAspects, state.west.enabledAspects, state.west.selectedBody);
+        if (state.west.selectedBody) {
+          const wCnMap = { Sun: '太阳', Moon: '月亮', Mercury: '水星', Venus: '金星', Mars: '火星', Jupiter: '木星', Saturn: '土星', Uranus: '天王', Neptune: '海王', Pluto: '冥王' };
+          const selAsps = bi.computedAspects.filter(a => state.west.enabledAspects[a.type] && (a.a === state.west.selectedBody || a.b === state.west.selectedBody));
+          const cardSecs = main.querySelectorAll('.w-wheel-pane .qz-box .detail-sec');
+          const aspSec = cardSecs.length ? cardSecs[cardSecs.length - 1] : null;
+          if (aspSec) {
+            aspSec.innerHTML = `<small>相关主相位</small>` + (selAsps.length ? `<div class="hit-list">${selAsps.map(a => {
+              const other = a.a === state.west.selectedBody ? a.b : a.a;
+              const cls = (a.type === '刑' || a.type === '冲') ? 'warn' : (a.type === '拱' ? 'good' : (a.type === '六合' ? 'blue' : 'gold'));
+              return `<div class="hit-row"><span class="badge ${cls}">${a.type}</span><strong>${wCnMap[other] || other}</strong><span class="hit-orb">${a.orb.toFixed(1)}°</span></div>`;
+            }).join('')}</div>` : '<p class="detail-note">当前容许度内无主相位</p>');
+          }
+        }
         return;
       }
 
@@ -21219,6 +21340,14 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         if (!annual.checked) daily.checked=false;
         state.exportOpts[group.dataset.expScope]={annual:annual.checked,daily:daily.checked};
       }
+    });
+
+    main.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const el = e.target.closest?.('[role="button"][data-wbody], [role="button"][data-qzbody], [role="button"][data-vplanet]');
+      if (!el || el.tagName === 'BUTTON') return;
+      e.preventDefault();
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
   }
 

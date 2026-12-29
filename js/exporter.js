@@ -1143,7 +1143,7 @@
     };
     if (Array.isArray(report.options.daily)) {
       const activeDaily = report.options.daily.filter(includes);
-      if (hasAnnual) {
+      if (hasAnnual && !report.options.month) {
         if (!activeDaily.length) {
           scope.push(year + ' 年年度轻量（未展开全年日级）');
         } else {
@@ -1344,7 +1344,7 @@
     },
     getWorkspace(data, options) {
       // Reading the live chart always retains every calculation.
-      options = {...options, annual: true, fullTransits: true, yearTables: true};
+      options = {...options, annual: true, daily: null, fullTransits: true, yearTables: true};
       const report = exportReport(data, options);
       const files = getAllMdFiles(data, options);
       return {
