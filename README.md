@@ -1,136 +1,140 @@
 # <img src="assets/logo.svg" width="36" height="36" alt=""> AstroLab
 
-[中文](README_ZH.md) · **English**
+一个能在浏览器里直接离线使用的**多体系命理排盘工具**。
 
-Enter one birth record and compare five chart systems on a shared timeline. Pick a year to explore planetary positions, follow period changes, or export the underlying data for your own analysis.
+输入一次出生时间和地点，就能同时生成**印占、西占、八字、紫微斗数、七政四余**五张命盘，并在同一条年份时间轴上对比各自的大运和流年，也支持双人合盘，以及把完整命盘数据导出成 Markdown（方便存档或直接发给 AI 分析）。
 
-**Download [AstroLab.html](AstroLab.html) and open it in a browser.** The file includes the interface, ephemeris and place database. Charts and reports work offline, with no account or installation. The interface and reports are in Chinese. This guide includes the labels you will see on screen.
+> **开箱即用**：下载 [AstroLab.html](AstroLab.html) 后用浏览器双击打开就能用。不需要安装、不用注册、不用联网。
 
-[First chart](#first-chart) · [Export options](#export-options) · [Returns and progressions](#returns-and-progressions) · [Library and backups](#library-and-backups) · [Calculation notes](#calculation-notes) · [Local development](#local-development)
+[核心特性](#核心特性) · [五大体系](#五大体系) · [快速上手](#快速上手) · [数据导出](#数据导出) · [返照与次限](#返照与次限) · [命例与备份](#命例与备份) · [计算口径](#计算口径) · [本地开发](#本地开发)
 
-![The overview timeline at 2026. The vertical marker aligns the Vedic, Western, BaZi, Zi Wei and Qi Zheng periods for one example birth record.](docs/overview.png)
+![总览示例：红线指向 2026 年，下方依次对照印占大运、西占法达、八字大运、紫微大限与七政洞微限度。](docs/overview.png)
 
-## First chart
+## 核心特性
 
-1. **Enter birth details.** Select sex and enter the local Gregorian date and time of birth. For a Chinese lunar date, choose **农历转入**, set the year, month, day and leap-month flag, then select **换算**. The form fills in the Gregorian date and keeps the time.
-2. **Check the location and UTC offset.** New records default to Beijing, UTC+08:00. Select a search result, browse **省市区县** or enter coordinates under **手填坐标**. Verify the coordinates shown below the field. **定位** uses your device’s current location. Enter the UTC offset in effect at birth, including daylight saving time where applicable.
-3. **Choose whether to save.** Select **仅排盘** for a temporary chart or **保存并排盘** to keep it in the library. If the time is approximate, use **设置误差** to select ±5, ±15, ±30 or ±60 minutes. The overview shows which chart features change within that interval.
-4. **Explore a year.** Drag the timeline on **总览** or enter a year in the second row of the header. When viewing another year, select **今年** to return to the current year. The button then disappears. Select a summary below the timeline to open that chart. Navigation is at the top on desktop and at the bottom on mobile. Expand **年度专题** for annual detail.
+- **同一时间轴对照**：选定一个年份，同时看五个体系各自的大运、流年和交接时间，拖动时间轴即可联动切换。
+- **完全离线单文件**：约 1.3 MB 的独立 HTML 文件，内置星历、农历数据与中国省市区县坐标库，零后端依赖。
+- **时间敏感度分析**：出生时间不确定时，可设置 ±5 / ±15 / ±30 / ±60 分钟误差范围，在总览中直观检查哪些盘面字段会发生变化。
+- **双盘合参**：内置「合盘」视图，并排核对两张命盘的五系核心信息，并列出西占十星之间容许度 ≤ 3° 的交叉相位。
+- **面向阅读与 AI 的导出**：提供精炼档案、单系分册、五系合集 Markdown 与分系 ZIP 打包，报告只陈述星位、历法与计算规则，不掺杂主观断语。
+- **本地命例库**：支持搜索、分组、备注、默认启动命例及 JSON 备份导入，兼容 AstroLab 与 ZiweiLab v1 备份格式。
 
-### Where to start in each system
+## 五大体系
 
-| System | Try this first | Further detail |
+| 体系 | 推荐入口 | 主要内容 |
 | --- | --- | --- |
-| 印占 · Vedic / Jyotish | Compare D-1 and D-9 under **双分盘联动**. Select a planet to trace its house placements. | 21 divisional charts, Shadbala, Bhava Bala, Ashtakavarga, nine interactive dasha systems and 14 in the full archive |
-| 西占 · Western | Switch between natal, transit, solar return, lunar return, secondary progression and solar arc views. | House rulers, dignities, receptions, aspects, lots, profections, Firdaria and Zodiacal Releasing |
-| 八字 · BaZi | Select an element to highlight stems and branches. Compare periods on either side of a cycle change or the Start of Spring. | Hidden stems, Ten Gods, roots, interactions, auxiliary stars and solar months |
-| 紫微 · Zi Wei Dou Shu | Select a palace and trace transformations back to their natal, decadal or annual source. | Twelve palaces, 48 flying transformations, six axes of self-transformation and lunar months |
-| 七政 · Qi Zheng Si Yu | Select a body to inspect its mansion and palace positions. Drag the age slider to follow the Dongwei periods. | Eleven bodies, 28 lunar mansions, motion states, annual limits and Tai Sui |
+| **印占** | 在「双分盘联动」对照 D-1 与 D-9，点击星体追踪落宫 | 21 张分盘、六力、宫力、八分法；界面可下钻 9 套大运，完整档案收录 14 套 |
+| **西占** | 在本命、行运、太阳返照、月亮返照、次限及太阳弧间切换 | 宫主、尊贵、接纳、相位、阿拉伯点、小限、法达、黄道释放 |
+| **八字** | 点击五行高亮干支，切换大运并按节令核对交运分段 | 藏干、十神、通根透干、刑冲合害、神煞与节令流月 |
+| **紫微** | 点击宫位追踪四化，区分本命、大限与流年来源 | 十二宫、48 道宫干飞化、六线离心 / 向心自化、斗君流月 |
+| **七政** | 点击十一曜查看宫度与宿度，拖动年龄查看洞微限度 | 二十八宿、迟留伏逆、变曜、小限与太岁 |
 
-**Long tables** support keyword search and filters where available. Use **定位基准年** to see all visible records for the selected year. When they do not fit together, the first tap takes you to the first record. Tap again to advance through the others. If the button is disabled, clear the filters first. Desktop tables support sorting through their column headers. Mobile tables group fields by row.
+## 快速上手
 
-**Compare two charts** in **合盘** at the end of the navigation bar. Select A and B to compare the five systems side by side and see cross-chart aspects between the ten Western planets within a 3° orb.
+1. **录入出生资料**
+   选择性别，填写出生地当地的公历日期与时间。若已知为农历，点击「农历转入」，选定年月日及闰月标记后点「换算」，系统会自动回填公历日期并保留原时间。
+2. **核对地点与时区**
+   新建命例默认北京、`UTC+08:00`。可通过搜索地名、「省市区县」逐级选择或「手填坐标」确定位置，并确认下方经纬度已更新。「定位」读取设备当前位置；出生时如实行夏令时，请填写当时实际的 UTC 偏移。
+3. **临时排盘或保存**
+   仅想快速查看可点「仅排盘」；需长期保留请点「保存并排盘」。时间存疑时可通过「设置误差」开启敏感度检查。
+4. **选年、查表与合盘**
+   拖动「五系运限共振轴」或直接修改顶栏第二行的年份；浏览其他年份时点击「今年」可一键返回。桌面端使用顶部导航，移动端使用底部导航，各体系内的「年度专题」可按需展开。
+   - **长表查询**：支持关键词搜索、筛选标签、桌面表头排序及「定位基准年」。同一年存在多段记录且一屏放不下时，可连续点击「定位基准年」逐段跳转（按钮不可用时请先清除筛选）。
+   - **合盘对比**：点击导航末尾的「合盘」，选定盘 A 与盘 B 即可对照两盘核心数据与交叉相位。
 
-## Export options
+## 数据导出
 
-Select **导出** next to the current record. Reports give positions, timing and calculation conventions, leaving interpretation to the reader. All sample files below use fictional records.
+点击当前命例旁的「导出」即可打开导出面板。以下样例均由虚拟命例生成：
 
-| Goal | Choose | Example |
+| 使用场景 | 导出方式 | 样例 |
 | --- | --- | --- |
-| Review a chart or prepare context for an AI conversation | **AI 精炼档案** → **复制给 AI** to copy, or **导出 MD** to download | [Compact Markdown](samples/compact-2026.md) |
-| Study one system | In **单系导出**, use **复制** or **导出** on the relevant row | [Western report](samples/western-2026.md) |
-| Search or archive all five systems | **复制 MD** or **导出 MD** for one document. **分系 ZIP** for five individual documents | [Five annual reports](samples/five-annual-2026.zip) |
+| 快速概览本命与运限，或提供给 AI 分析 | 「AI 精炼档案」→「复制给 AI」/「导出 MD」 | [精炼 Markdown](samples/compact-2026.md) |
+| 深入查阅单一体系 | 「单系导出」对应行 →「复制」/「导出」 | [西占完整分册](samples/western-2026.md) |
+| 全文检索或归档全部五个体系 | 「复制 MD」/「导出 MD」（合集）或「分系 ZIP」（五份独立文件） | [五系年度 ZIP](samples/five-annual-2026.zip) |
 
-**Compact reports** use the birth record and focus year. A YAML header records the inputs and time window. The body includes a five-system overview, key divisional and strength data, and selected periods spanning ten years on either side of the focus year. Check each table heading for its exact range. Archive settings do not affect this report.
+- **AI 精炼档案**：依据当前命例与基准年生成。YAML 头部记录输入参数与时间窗口，正文包含五系速览、关键分盘/力量数据，以及基准年前后各十年的重点运限（具体区间以各表标题为准）。不受下方导出开关影响。
+- **独立导出开关**：「完整归档」与「单系导出」各有一组互不干扰的开关。你可以保持五系 ZIP 为年度级别，同时单独导出西占的日级明细。界面参考：[桌面界面](docs/export-desktop.png) · [手机界面](docs/export-mobile.png)。
 
-**完整归档** controls the combined Markdown and five-file ZIP. **单系导出** has its own pair of switches for all five individual copy and download actions. You can keep the ZIP at annual detail and download a daily Western report without changing the archive settings. The next individual report uses the same individual settings.
-
-| Annual sections (年度专题) | Daily detail (日级明细) | Contents |
+| 年度专题 | 日级明细 | 导出范围 |
 | --- | --- | --- |
-| Off | Off | Natal data and cycle tables |
-| On | Off | Natal data, cycle tables and the selected year's annual sections (default) |
-| On | On | All of the above plus daily detail for the year |
+| 关 | 关 | 本命与周期表 |
+| 开 | 关 | 本命、周期表 + 所选年份年度专题（默认） |
+| 开 | 开 | 以上全部 + 全年日级明细 |
 
-Enabling daily detail turns on annual sections. Turning off annual sections also turns off daily detail. These settings apply only to exports. [Mobile view](docs/export-mobile.png) · [Desktop view](docs/export-desktop.png)
+> 开启「日级明细」会自动开启「年度专题」；关闭「年度专题」会同时关闭「日级明细」。
 
-The ZIP folder shares the archive’s name. With matching settings, each report uses the same filename as its individual download, `AstroLab_name_birthDate_birthTime_focusYear_system.md`. With daily detail enabled, reports end in `_日级.md` and the archive ends in `_全日级.zip`.
+- **文件命名**：两组开关一致时，ZIP 内分册与单独下载同名，格式为 `AstroLab_姓名_出生日期_出生时间_基准年_体系.md`（包内目录与压缩包同名）。开启日级后，分册后缀为 `_日级.md`，ZIP 后缀为 `_全日级.zip`。
 
-| System | Annual section | Daily detail adds |
+| 体系 | 年度专题包含 | 开启日级后增加 |
 | --- | --- | --- |
-| Vedic | Annual chart, transit scores, mansion changes, eclipses and overlapping periods | Twelve Masaphala charts, fourth-level dashas, Sun and Mars Kaksha windows, and exact transits for six planets |
-| Western | Sun and Moon return times, location-dependent return tables, progressions, solar arcs, meridian crossings, eclipses, retrogrades and slow transits | Boundary snapshots, sign and house changes for nine planets, fast triggers, annual ruler aspects, lunations, tight lunar return contacts and ZR levels 3–4 |
-| BaZi | Solar months, the 24 solar terms, interactions across four layers and monthly auxiliary stars | Daily stems, branches and interactions |
-| Zi Wei | Palace overlays across lunar years, annual stars, Doujun months and monthly transformations | Daily life palace and transformations from the day stem |
-| Qi Zheng | Dongwei paths, motion events and contacts with moving limits | Lunar mansion and palace crossings, with daily contacts |
+| 印占 | 岁盘、过境评分、换宿、食相与多套运限交集 | 12 期月返、四限、日火 Kaksha 与六星精确触发 |
+| 西占 | 日月回归时刻、选定返照地后的日返详盘与月返摘要、次限、太阳弧、主限过轴、食相、逆行与慢星窗口 | 推运起止对照、九星换座过宫、快星触发、年主相位、新满月、月返紧相与黄道释放三四级 |
+| 八字 | 节令流月、二十四节气交接、四层作用与月度神煞 | 逐日干支与刑冲合害 |
+| 紫微 | 跨农历年的十二宫叠盘、十大运曜、斗君流月与流月四化 | 逐日命宫与日干四化 |
+| 七政 | 洞微路径、留逆合伏、流曜与移动限度交会 | 太阴逐宿过宫与日级交会历表 |
 
-## Returns and progressions
+## 返照与次限
 
-**Return times and charts.** The Sun or Moon returns when its geocentric longitude matches its natal longitude. A return chart also needs a location to calculate the angles and houses. Without a return location, the Western annual section lists only the return times. See the Western file in the [five-system ZIP](samples/five-annual-2026.zip).
+### 太阳 / 月亮返照
 
-To include charts, open **西占 → 太阳返照** or **月亮返照** and choose **选择返照地**. Search for a city or enter coordinates and a UTC offset. Choose **采用出生地** if the return took place at the birth location. Enable **年度专题** in the relevant export section. Solar return charts are included at the standard annual level and omitted from compact reports. Loading another record clears the location.
+- **回归时刻 vs 返照盘**：仅需本命黄经即可计算回归时刻；上升、中天与宫头则依赖返照地坐标。未指定返照地时，西占年度专题只列日月回归时刻（见[五系 ZIP](samples/five-annual-2026.zip)中的西占分册）。
+- **开启返照详盘**：前往「西占 → 太阳返照 / 月亮返照」，点「选择返照地」（也可直接点「采用出生地」），再在对应导出区域打开「年度专题」。日返详盘无需开启日级，精炼档案不包含返照盘；切换命例会自动清空返照地。
+- **跨年与口径**：摘要列出公历年内发生的回归；下方「太阳返照盘」还会补充与当年年主星任期关联的生日，请以标题中的**对应生日年份**定位。详表含十二宫宫头、古典宫主、十星、四轴、真南北交点与双向叠宫（盘内相位 ±3° 每对列一次，对本命相位 ±2°；月返在日级明细中另列 ±1.5° 内的合、刑、冲）。
+- 标题时间与年度边界按出生地固定时区计算；更换返照地会改变当地显示时间、轴点与分宫，但不改变回归的绝对时刻。例如 1 月 1 日出生的示例命盘，其 2026 年生日对应的太阳返照发生在 **2025-12-31 19:17:10**（`UTC+08:00`），可对照[年内日返](samples/regular-part.md)与[跨年日返](samples/boundary-part.md)。
 
-- The **太阳与月亮返照** summary lists returns that occur within the civil year. The detailed **太阳返照盘** sections also cover birthdays associated with the active annual rulers. Look for the **birthday year** in the heading.
-- Tables list twelve cusps, classical rulers, ten planets, four angles, both true nodes and house overlays in both directions. Each return-chart aspect appears once within ±3°. Aspects to natal points use ±2°. Lunar returns have a summary, with conjunctions, squares and oppositions within ±1.5° added in daily detail.
-- The birth location’s fixed UTC offset sets the reporting interval and heading times. A different return location changes the local clock reading, angles and houses while preserving the instant of return.
+### 次限推进
 
-For example, the chart for a January 1 birth has its 2026 birthday return on **December 31, 2025 at 19:17:10** in the birth time zone (UTC+08:00). Compare the [in-year return](samples/regular-part.md) and [cross-year return](samples/boundary-part.md).
+- **多年关键节点**：无需开启年度专题，即可在「次限多年关键节点」查看基准年前后各十年（如 2026 年对应 2016–2036 年，不早于出生时刻）的重要事件。[精炼档案第 2.7 节](samples/compact-2026.md)列出日月、水金火与四轴的换座、过本命宫、停滞转向与次限新满月；[完整西占分册](samples/western-2026.md)扩展到十星与四轴，并补充经过移动次限宫头的时刻与黄经。
+- **单日推运盘快照**：在「西占 → 次限」指定日期与时间（出生地时区），并开启对应区域的「年度专题」即可导出。默认不附单日快照；点「清除日期」仅取消单日取样，保留全年事件与多年节点。跨年会自动同步五系基准年，平年下的 2 月 29 日自动调整为 2 月 28 日。
+- **算法说明**：次限按 365.2422 实际日折算 1 个星历日，轴点采用 Naibod 法（每年推进子午圈赤经 `0.98564736°`）；太阳弧将次限太阳与本命太阳的黄经差加至本命十星与四轴；主限目前仅列顺向赤经过 MC 与 IC。
+- **术语区分**：印占「大运下钻」中的“次限”指大运下的次运（Antardasha），与西占次限推进不同。
 
-**Multi-year secondary progressions.** Look for **次限多年关键节点** in either report, even with annual sections disabled. A 2026 focus year covers 2016 through 2036, starting no earlier than birth.
+## 命例与备份
 
-- [Compact section 2.7](samples/compact-2026.md) dates sign changes, natal house crossings and stations for the Sun, Moon, Mercury, Venus, Mars and four angles, plus progressed new and full moons. In this example the progressed Moon enters Sagittarius on January 4, 2029 and natal house 9 on June 11, 2030.
-- The [Western report](samples/western-2026.md) covers all ten planets and four angles, adds crossings of moving progressed cusps, and gives times and longitudes.
+命例数据保存在当前浏览器的本地存储（`localStorage`）中。**更换浏览器、迁移单文件、清理站点数据或合并命例前，请先在「命例库 → 导出 JSON」保存备份。** 文件路径、域名或端口变动后，原数据可能无法直接访问。
 
-**Snapshot for a specific date.** Set the date and time under **西占 → 次限** and enable **年度专题** in the relevant export section. Check the time next to **推运盘** under **完整归档**. The time uses the birth location’s UTC offset. By default the report omits the snapshot. Choose **清除日期** to remove a selected date while keeping annual events and multi-year milestones. Moving to another year updates the focus year across all five systems. Changing a leap-day target to a common year moves it to February 28.
+- 点击星标可设定启动时默认打开的命例（无有效默认项时打开列表首条）。
+- 编辑已有命例并保存会直接更新原记录（包括改名）；如需保留副本请点击「新建命例」。
+- 「导入 JSON」兼容 AstroLab 与 ZiweiLab v1 备份，按记录 ID 合并（同 ID 覆盖更新，其余本地记录保留）。
+- 导入旧版农历记录时会自动转为公历并反查；若缺失纬度，程序会尝试依据地名与经度匹配。**无法匹配时默认填入北纬 35°**，使用前请务必核对坐标。
+- JSON 备份用于恢复命例库，Markdown 与 ZIP 仅为只读报告，无法用于恢复。两类文件及「复制给 AI」的内容均可能包含个人出生信息，分享前请自行脱敏检查。
 
-- The annual snapshot lists the target, corresponding ephemeris date, ten planets, four angles and aspects. **次限 · 十二宫** gives the progressed cusps for that instant. Separate tables list exact contacts during the year.
-- One ephemeris day represents 365.2422 elapsed days. The Naibod method advances the right ascension of the meridian by 0.98564736° per year. Solar arcs add the progressed Sun’s change in longitude to the natal planets and angles. Primary directions currently cover only direct meridian crossings at the MC and IC.
-- In the Vedic **大运下钻** view, **次限** refers to an Antardasha, a subperiod within a major dasha.
+## 计算口径
 
-## Library and backups
+五系年度专题统一按出生地固定时区截取公历年区间：`[当年 01-01 00:00:00, 次年 01-01 00:00:00)`。各体系仍遵循各自换岁规则，因此同一公历年内可能并存两段不同记录。
 
-**Before moving the HTML file, switching browsers, clearing site data or merging libraries, use 命例库 → 导出 JSON.** Records live in browser storage. Changing the domain, port or local file path can make the previous library inaccessible.
-
-- Use **命例库** to search, group and annotate records. Select the star to choose the chart that opens on startup. If there is no valid default, the first record opens.
-- Saving edits updates the existing record, even after a rename. Choose **新建命例** to keep a separate version.
-- **导入 JSON** accepts AstroLab and ZiweiLab v1 backups. Import merges records by ID. Matching IDs are updated directly, while unrelated local records remain.
-- Legacy lunar dates are converted to Gregorian dates and checked in reverse. If latitude is missing, AstroLab tries to match the place name and longitude. **Unresolved records currently receive a latitude of 35° N.** Verify their coordinates before using those charts.
-
-Only JSON backups can restore a library. Markdown and ZIP files contain reports. Both backups and reports can include names, birth times and coordinates. **复制给 AI** copies text to the clipboard. Review personal details before pasting or sharing.
-
-## Calculation notes
-
-Each annual report runs from January 1 at midnight up to, but excluding, the next January 1 in the birth time zone. The five traditions retain their own year boundaries, so one report can contain two periods from the same system.
-
-| Topic | Conventions and limits |
+| 项目 | 范围与说明 |
 | --- | --- |
-| Calendars | Gregorian birth years 1800–2200. The bundled Chinese lunar table covers lunar years 1900–2115, corresponding to January 31, 1900 through February 13, 2116. Check range notices for approximations and omissions. |
-| Vedic | D-1 lists Lahiri positions separately. The lunar mansion, quarter and Vimshottari balance use True Citra. Saturn transits cover 1900–2120. Some calculations use local 06:00 and 18:00 as approximate boundaries when sunrise or sunset is unavailable. |
-| Western | Profections change on birthdays. The full table covers ages 0–119. Placidus falls back to Porphyry at absolute latitudes of 66.5° or higher. Invalid divisions also trigger a Porphyry check, then equal houses if necessary. |
-| BaZi and Zi Wei | BaZi uses true solar time, a 23:00 day boundary and the Start of Spring for the year. Check the local transition time on cycle-change days. Zi Wei changes years on the first day of the lunar year. The 103-year annual table and the lunar calendar have separate limits. |
-| Qi Zheng | The 106-year Dongwei sequence and the annual limit and Tai Sui tables have different spans. Read the dates and age convention in each table. |
+| 历表 | 公历出生年份支持 `1800–2200`；内置农历表覆盖农历 `1900–2115` 年（公历 `1900-01-31` 至 `2116-02-13`），超范围时请留意提示 |
+| 印占 | D-1 单列 Lahiri 数据，月宿、足序与 Vimshottari 余限采用 True Citra；土星过境表覆盖 `1900–2120`；极昼极夜下部分算法以当地 `06:00` / `18:00` 近似日夜边界 |
+| 西占 | 小限按生日换岁（完整表覆盖 `0–119` 周岁）；Placidus 在绝对纬度 ≥ `66.5°` 或分宫无效时回退至 Porphyry，仍无效则改用等宫制 |
+| 八字与紫微 | 八字采用真太阳时、`23:00` 子初换日、立春换岁；紫微按农历正月初一换岁，103 年流年附表与农历历表各有覆盖边界 |
+| 七政 | 洞微百六限与小限、太岁轮值表的年限不同，查阅交接时以对应表格的起止日期与年龄标注为准 |
 
-AstroLab bundles [Astronomy Engine](https://github.com/cosinekitty/astronomy) and provides a local analytical fallback in the [ephemeris module](js/ephemeris.js). Timestamps display seconds. Birth-time uncertainty, coordinates and algorithm choices can shift calculated events.
+- **星历来源**：优先使用随项目分发的 [Astronomy Engine](https://github.com/cosinekitty/astronomy)；不可用时由 [js/ephemeris.js](js/ephemeris.js) 提供本地解析算法兜底。时刻显示精确至秒，实际精度仍受出生时间、坐标与算法口径影响。
+- **地区库来源**：内置 34 个省级入口、391 个市级或直辖入口及 3,203 个下级地点（含部分旧地名与开发区，参考坐标可能与实际出生地略有偏差）。补充数据来自 [AreaCity](https://github.com/xiangyuecn/AreaCity-JsSpider-StatsGov/releases/tag/2025.251231.260403)（GCJ-02 近似转换），台湾部分参考点由 [2011 年乡镇界图](https://github.com/ronnywang/twgeojson)估算，来源与许可见 [js/cn_geo.js](js/cn_geo.js)。
 
-The offline place index has 34 provincial entries, 391 intermediate entries and 3,203 local entries, including some historical names and development zones. Reference coordinates may differ from the actual birthplace. Additional points come from [AreaCity](https://github.com/xiangyuecn/AreaCity-JsSpider-StatsGov/releases/tag/2025.251231.260403) with approximate GCJ-02 conversion. Some Taiwan points use [2011 township boundaries](https://github.com/ronnywang/twgeojson). See [js/cn_geo.js](js/cn_geo.js) for attribution and license terms.
+## 本地开发
 
-## Local development
-
-Open [index.html](index.html) directly, or run the following command from the project root and visit the [local preview](http://127.0.0.1:8080/).
+源码入口为 [index.html](index.html)。可直接打开，也可在仓库根目录启动静态服务并访问 [127.0.0.1:8080](http://127.0.0.1:8080/)：
 
 ```sh
 python3 -m http.server 8080 --bind 127.0.0.1
 ```
 
-Regular builds and tests use Node.js with no npm installation. Only the optional icon refresh uses `sharp` to render PNGs. The single-file build embeds SVG, PNG and Apple touch icons.
+日常构建与测试仅依赖 Node.js，无需安装 npm 包（仅在修改图标后执行 `sync-icons.cjs` 生成 PNG 时需要 `sharp`）：
 
 ```sh
-node sync-icons.cjs       # Update the header and generate the favicon from assets/logo.svg
-node build.cjs            # Rebuild the standalone AstroLab.html
-node tests/run.cjs        # Core calculations and exports
-node tests/run.cjs --all  # Also run 16 report cases and 2,016 natal checks
-node tests/ui.cjs         # Exercise both entry points and downloads in Chrome or Chromium
+node sync-icons.cjs       # 修改 assets/logo.svg 后同步页头标志并生成站点图标
+node build.cjs            # 从源码重建单文件 AstroLab.html
+node tests/run.cjs        # 运行核心算法与导出测试
+node tests/run.cjs --all  # 追加 16 组报告回归与 2,016 组本命校验
+node tests/ui.cjs         # 使用本机 Chrome / Chromium 验证两个入口与下载流程
 ```
 
-Set `CHROME_PATH` to the browser executable if detection fails. For deployment, serve `AstroLab.html` alone or keep `index.html`, `css/` and `js/` together. Browser geolocation generally requires HTTPS and user permission. Keep personal backups and reports outside the public web root.
-
-The public tests use sample charts. For additional local checks, `node tests/correctness.cjs` also loads `tests/private/jhora.cjs` when present. Git ignores `tests/private/`. To package only committed files, run `git archive --format=zip --prefix=AstroLab/ -o ../AstroLab.zip HEAD` from the project root.
+- **浏览器测试**：若未自动识别 Chrome / Chromium，可通过 `CHROME_PATH` 指定可执行文件路径。
+- **部署与打包**：部署时可单独托管 `AstroLab.html`，或同步保留 `index.html`、`css/` 与 `js/`。浏览器定位通常需要 HTTPS 与用户授权；请勿将个人命例备份或报告置于公开目录。如需打包纯已提交文件，可运行：
+  ```sh
+  git archive --format=zip --prefix=AstroLab/ -o ../AstroLab.zip HEAD
+  ```
+- **私有校验**：公开测试使用示例命盘；如需接入本地参考资料，可添加 `tests/private/jhora.cjs`（已被 `.gitignore` 忽略），运行 `node tests/correctness.cjs` 时会自动加载。
