@@ -534,10 +534,12 @@
   const saved = new WeakMap();
 
   function build(d, opts = {}) {
-    const minutes = opts.minutes ?? d.input.uncertaintyMinutes;
+    const minutes = opts.minutes !== undefined
+      ? opts.minutes
+      : (d.input.uncertaintyMinutes === 0 ? null : d.input.uncertaintyMinutes);
     const o = {
       year: Number(opts.year ?? new Date().getFullYear()),
-      minutes: minutes == null || minutes === '' || Number(minutes) === 0 ? null : Number(minutes),
+      minutes: minutes == null || minutes === '' ? null : Number(minutes),
       month: Number(opts.month ?? 0),
       day: Number(opts.day ?? 1),
       annual: opts.annual == null || opts.annual === true ? Object.keys(names) :

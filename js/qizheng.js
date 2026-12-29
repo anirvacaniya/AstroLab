@@ -131,7 +131,7 @@
 
   function calculate(input) {
     if (C && C.assertSupportedDate) C.assertSupportedDate(input);
-    const { year, month, day, hour, minute, second = 0, tz = 8.0, lat, lon } = input;
+    const { year, month, day, hour, minute = 0, second = 0, tz = 8.0, lat = 35.0, lon = tz * 15.0 } = input;
     const utHours = hour + minute / 60.0 + second / 3600.0 - tz;
     const jdUt = E.julday(year, month, day, utHours);
 

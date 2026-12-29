@@ -377,8 +377,11 @@
             const om = Math.round(orb * 60);
             let pNote = '';
             if (n2 !== 'ASC' && n2 !== 'MC') {
-              if (Math.abs(d1 - d2) <= 1.0) pNote = ` / 同纬（${Math.abs(d1 - d2).toFixed(2)}°）`;
-              else if (Math.abs(d1 + d2) <= 1.0) pNote = ` / 反纬（${Math.abs(d1 + d2).toFixed(2)}°）`;
+              const pDiff = Math.abs(d1 - d2), cpDiff = Math.abs(d1 + d2);
+              if (pDiff <= 1.0 && cpDiff <= 1.0) {
+                pNote = pDiff <= cpDiff ? ` / 同纬（${pDiff.toFixed(2)}°）` : ` / 反纬（${cpDiff.toFixed(2)}°）`;
+              } else if (pDiff <= 1.0) pNote = ` / 同纬（${pDiff.toFixed(2)}°）`;
+              else if (cpDiff <= 1.0) pNote = ` / 反纬（${cpDiff.toFixed(2)}°）`;
             }
             seenAspPairs.add(`${n1}|${n2}`);
             aspects.push({ a: n1, b: n2, type: aname + (pNote ? (pNote.includes('同纬') ? ' / 同纬（P）' : ' / 反纬（CP）') : ''), orb: `${Math.floor(om / 60)}°${String(om % 60).padStart(2, '0')}'${pNote ? ' / ' + pNote.match(/[（(](.*)[）)]/)[1] : ''}`, ap });
@@ -394,7 +397,11 @@
         if (n1 === 'ASC' || n1 === 'MC' || n2 === 'ASC' || n2 === 'MC') continue;
         if (seenAspPairs.has(`${n1}|${n2}`)) continue;
         const pDiff = Math.abs(d1 - d2), cpDiff = Math.abs(d1 + d2);
-        if (pDiff <= 1.0) {
+        if (pDiff <= 1.0 && cpDiff <= 1.0) {
+          aspects.push(pDiff <= cpDiff
+            ? { a: n1, b: n2, type: '同纬（Parallel）', orb: `${pDiff.toFixed(2)}°`, ap: '—' }
+            : { a: n1, b: n2, type: '反纬（Contra-Parallel）', orb: `${cpDiff.toFixed(2)}°`, ap: '—' });
+        } else if (pDiff <= 1.0) {
           aspects.push({ a: n1, b: n2, type: '同纬（Parallel）', orb: `${pDiff.toFixed(2)}°`, ap: '—' });
         } else if (cpDiff <= 1.0) {
           aspects.push({ a: n1, b: n2, type: '反纬（Contra-Parallel）', orb: `${cpDiff.toFixed(2)}°`, ap: '—' });
@@ -471,11 +478,13 @@
         const p1 = CL7_DEFS[i], p2 = CL7_DEFS[j];
         const r12 = receptionWays(p1.cn, pos[p2.key].lon); // p1 receives p2
         const r21 = receptionWays(p2.cn, pos[p1.key].lon); // p2 receives p1
-        const asp = aspects.find(x => (x.a === p1.en && x.b === p2.en) || (x.a === p2.en && x.b === p1.en));
+        const isPtolemaic = (x) => /^(合|冲|拱|刑|六合)(?:[（( ]|$)/.test(x.type);
+        const asp = aspects.find(x => isPtolemaic(x) && ((x.a === p1.en && x.b === p2.en) || (x.a === p2.en && x.b === p1.en)));
         const aspStr = asp ? `${asp.ap === 'A' ? '入' : (asp.ap === 'S' ? '出' : '')}${asp.type.split(/[（( ]/)[0]}（${asp.orb.split(' ')[0]}）` : '无托勒密主相位';
         if ((r12.ways.includes('入庙') || r12.ways.includes('耀升')) && (r21.ways.includes('入庙') || r21.ways.includes('耀升'))) {
+          const w1 = r21.ways.join('+'), w2 = r12.ways.join('+');
           receptions.push({
-            type: `互容（${r21.ways.join('+')}）`,
+            type: w1 === w2 ? `互容（${w1}）` : `互容（${w1} ↔ ${w2}）`,
             pair: `${p1.cn} ↔ ${p2.cn}`,
             basis: `${p1.cn}落${r21.signCn}（${p2.cn}${r21.ways.join('+')}）；${p2.cn}落${r12.signCn}（${p1.cn}${r12.ways.join('+')}）`,
             aspect: aspStr

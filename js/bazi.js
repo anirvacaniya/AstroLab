@@ -169,7 +169,7 @@
 
   function calculate(input, rules = {}) {
     if (C && C.assertSupportedDate) C.assertSupportedDate(input);
-    const { year, month, day, hour, minute, second = 0, tz = 8.0, lon, gender = 'M' } = input;
+    const { year, month, day, hour, minute = 0, second = 0, tz = 8.0, lon = tz * 15.0, gender = 'M' } = input;
     const utHours = hour + minute / 60.0 + second / 3600.0 - tz;
     const jdUt = E.julday(year, month, day, utHours);
 
@@ -313,12 +313,31 @@
       }
       const raw = shenShaFn(gzStr, false);
       // WenZhen "exclude own branch" rule for Year-branch (year) and Day-branch (day)
+      const pBr = gzStr[1];
+      const gY = sanheGroup(yearBranch), gD = sanheGroup(dayGz[1]);
+      const yXk = xunKong(yearGz), dXk = xunKong(dayGz);
+      const yrOnlySelf = new Set(['华盖','将星','驿马','劫煞','灾煞','亡神','桃花','孤辰','寡宿','丧门','吊客','披麻','勾绞煞','元辰','红鸾','天喜']);
+      const fromDayOnly = (item) => {
+        if (item === '华盖') return pBr === gD.hua && pBr !== gY.hua;
+        if (item === '将星') return pBr === gD.jiang && pBr !== gY.jiang;
+        if (item === '驿马') return pBr === gD.ma && pBr !== gY.ma;
+        if (item === '劫煞') return pBr === gD.jie && pBr !== gY.jie;
+        if (item === '灾煞') return pBr === gD.zai && pBr !== gY.zai;
+        if (item === '亡神') return pBr === gD.wang && pBr !== gY.wang;
+        if (item === '桃花') return pBr === gD.tao && pBr !== gY.tao;
+        return false;
+      };
+      const fromYearOnly = (item) => {
+        if (item === '华盖') return pBr === gY.hua && pBr !== gD.hua;
+        if (item === '空亡') return yXk.includes(pBr) && !dXk.includes(pBr);
+        return false;
+      };
       const mainList = [];
       const selfAlt = [];
       for (const item of raw) {
-        if (role === 'year' && ['华盖','将星','驿马','劫煞','灾煞','亡神','桃花','孤辰','寡宿','丧门','吊客','披麻','勾绞煞','元辰','红鸾','天喜'].includes(item)) {
+        if (role === 'year' && yrOnlySelf.has(item) && !fromDayOnly(item)) {
           selfAlt.push(`自坐${item}`);
-        } else if (role === 'day' && ['华盖','空亡'].includes(item)) {
+        } else if (role === 'day' && (item === '华盖' || item === '空亡') && !fromYearOnly(item)) {
           selfAlt.push(`自坐${item}`);
         } else {
           mainList.push(item);
@@ -326,12 +345,11 @@
       }
       if (role === 'day' && SHILING_DAYS.has(gzStr)) mainList.push('十灵日');
       if (KUIGANG_GZ.has(gzStr)) selfAlt.push(role === 'day' ? '魁罡日' : '魁罡柱');
-      const pBr = gzStr[1];
       if (role !== 'day' && pBr === LU_NEXT[dayStem] && '乙丁己辛癸'.includes(dayStem)) selfAlt.push('阴刃（禄前法）');
       if (role === 'day' && pBr === LU_NEXT[yearStem] && '乙丁己辛癸'.includes(yearStem)) selfAlt.push('年干阴刃（禄前法）');
       if (role === 'year' && (pBr === CHONG_B[LU_NEXT[dayStem]] || pBr === CHONG_B[dayGz[1]])) selfAlt.push('飞刃');
       if (role === 'year' && xunKong(hourGz).includes(pBr)) selfAlt.push('时上空亡');
-      if (role === 'month' && !daYunForward && BRANCHES[(BRANCHES.indexOf(yearBranch) + 9) % 12] === pBr) selfAlt.push('古法阴男勾神（命后三辰）');
+      if (role === 'month' && !daYunForward && BRANCHES[(BRANCHES.indexOf(yearBranch) + 9) % 12] === pBr) selfAlt.push(`古法${isMale ? '阴男' : '阳女'}勾神（命后三辰）`);
       if (role === 'hour' && JIE_SHA_M[monthBranch] === pBr) selfAlt.push('月支劫煞');
       return {
         pillar: pTitle, gz: gzStr,

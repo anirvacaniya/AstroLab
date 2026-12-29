@@ -472,6 +472,27 @@
       const civil=c;
       c=R.context(c.d,c.o,{start:anniversary(c,c.year),end:anniversary(c,c.year+1)});
       c.westCharts=civil.westCharts;
+      // Scan civil-year Jan 1..birthday window separately so the shared index covers the full civil year.
+      if (civil.start < c.start) {
+        const pre = R.context(civil.d, civil.o, { start: civil.start, end: c.start });
+        pre.event = (system, a, label, b = a) => {
+          if (a < civil.end && (b === a ? a >= civil.start : b > civil.start)) civil.event(system, a, label, b);
+        };
+        transits(pre);
+        const A = globalThis.Astronomy;
+        if (A) {
+          for (const [name, search, next] of [
+            ['日食', A.SearchGlobalSolarEclipse, A.NextGlobalSolarEclipse],
+            ['月食', A.SearchLunarEclipse, A.NextLunarEclipse],
+          ]) {
+            let x = search(civil.start - 2451545);
+            while (x.peak.ut + 2451545 < c.start) {
+              civil.event('western', x.peak.ut + 2451545, name);
+              x = next(x.peak);
+            }
+          }
+        }
+      }
       // The shared index still describes January–December of the selected civil year.
       c.event=(system,a,label,b=a)=>{
         if(a<civil.end && (b===a?a>=civil.start:b>civil.start))civil.event(system,a,label,b);

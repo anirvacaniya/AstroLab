@@ -150,7 +150,8 @@
     const actVdMd = data.vedic.vimshottari.find(m => inYear(m.start, m.end, focusYear));
     const actVdAd = actVdMd?.ads.find(a => inYear(a.start, a.end, focusYear));
     const actSade = data.vedic.sadeSati.find(s => inYear(s.start, s.end, focusYear));
-    const actProf = global.AstroReport.profectionYears(ctxW).find(p => p.start < `${focusYear + 1}-01-01` && p.end > `${focusYear}-01-01`);
+    const actProfs = global.AstroReport.profectionYears(ctxW).filter(p => p.start < `${focusYear + 1}-01-01` && p.end > `${focusYear}-01-01`);
+    const actProf = actProfs[actProfs.length - 1] || actProfs[0];
     const actBzDy = data.bazi.daYunRows.find(r => focusYear >= r.startYear && focusYear < r.endYear);
     const actBzLn = data.bazi.liuNianRows.find(r => r.year === focusYear);
     const actZwLn = (data.ziwei.liuNianRows || []).find(r => Number(String(r.yearStr).slice(0, 4)) === focusYear);

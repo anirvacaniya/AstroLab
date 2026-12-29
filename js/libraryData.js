@@ -21,7 +21,9 @@
   }
 
   const clean=s=>typeof s==='string'?s.trim():'';
-  const canon=s=>s.replace(/(特别行政区|自治区|省|市|区|县)$/,'');
+  const tcAlias={'區':'区','臺':'台','門':'门','蓮':'莲','縣':'县','鄉':'乡','蘭':'兰','鎮':'镇','東':'东','間':'间','員':'员','雲':'云','庫':'库','鹽':'盐','壯':'壮','圍':'围','園':'园','義':'义','觀':'观','豐':'丰','濱':'滨','車':'车','達':'达','長':'长','關':'关','雙':'双','頭':'头','樹':'树','魚':'鱼','鶯':'莺','將':'将','軍':'军','頂':'顶','營':'营','後':'后','龍':'龙','復':'复','興':'兴','線':'线','羅':'罗','萬':'万','巒':'峦','華':'华','蘆':'芦','灣':'湾','壢':'坜','崙':'仑','結':'结','來':'来','內':'内','腳':'脚','麥':'麦','邊':'边','愛':'爱','綠':'绿','島':'岛','滿':'满','壇':'坛','橋':'桥','龜':'龟','壽':'寿','銅':'铜','鑼':'锣','獅':'狮','勢':'势','棲':'栖','橫':'横','歸':'归','烏':'乌','瑪':'玛','岡':'冈','廟':'庙','館':'馆','蘇':'苏','鳥':'鸟','貢':'贡','樂':'乐','霧':'雾','鳳':'凤','彌':'弥','恆':'恒','學':'学','濃':'浓','裡':'里','榮':'荣','嶼':'屿','馬':'马','國':'国','寶':'宝','楊':'杨','峽':'峡','連':'连','寧':'宁','莊':'庄'};
+  const normTc=s=>String(s||'').replace(/./g,c=>tcAlias[c]||c);
+  const canon=s=>normTc(s).replace(/(特别行政区|维吾尔自治区|回族自治区|壮族自治区|自治区|自治州|自治县|地区|省|市|区|县)$/,'');
   let places;
   function resolve(name,lon) {
     if(!name || !Number.isFinite(lon))return null;
@@ -29,16 +31,26 @@
       places=[];
       for(const [prov,cities] of g.ChinaGeoDB.DATA) for(const [city,lat,lng,children] of cities) {
         places.push([[...new Set([prov,city])],lat,lng]);
-        for(const [dist,y,x] of children)places.push([[...new Set([prov,city,dist])],y,x]);
+        if(prov===city) places.push([[prov,city],lat,lng]);
+        for(const [dist,y,x] of children) {
+          places.push([[...new Set([prov,city,dist])],y,x]);
+          if(prov===city) places.push([[prov,city,dist],y,x]);
+        }
       }
     }
-    const q=name.replace(/\s/g,'');
-    const hits=places.filter(([parts,,x])=>{
+    const q=normTc(name).replace(/\s/g,'');
+    const seen=new Set();
+    const hits=places.filter(([parts,y,x])=>{
       if(Math.abs(lon-x)>.6)return false;
-      return parts.some((_,j)=>{
+      const ok=parts.some((_,j)=>{
         const suffix=parts.slice(j);
-        return suffix.join('')===q || suffix.map(canon).join('')===q;
+        return suffix.map(normTc).join('')===q || suffix.map(canon).join('')===q;
       });
+      if(!ok)return false;
+      const k=`${y},${x}`;
+      if(seen.has(k))return false;
+      seen.add(k);
+      return true;
     });
     return hits.length===1 ? hits[0][1] : null;
   }

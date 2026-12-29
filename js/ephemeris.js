@@ -451,7 +451,9 @@
     const base = calcBodyBase(jdUt, bodyId, truePos);
     let lon = base.tropLon;
     if (opts.sidMode) {
-      const aya = getAyanamsa(jdUt, opts.sidMode, { apparent: !truePos, truePos });
+      const baseMode = String(opts.sidMode).replace('_APP', '').replace('_JH', '');
+      const apparent = String(opts.sidMode).endsWith('_APP') ? true : (String(opts.sidMode).endsWith('_JH') ? false : !truePos);
+      const aya = getAyanamsa(jdUt, baseMode, { apparent, truePos });
       lon = norm360(lon - aya);
     }
     return { lon, tropLon: base.tropLon, lat: base.lat, speed: base.speed, ra: base.ra, dec: base.dec };

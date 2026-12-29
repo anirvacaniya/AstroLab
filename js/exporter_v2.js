@@ -54,7 +54,7 @@
     }
     const month = Number(options.month || 0);
     const day = Number(options.day || 1);
-    const minutes = options.minutes == null || options.minutes === '' || Number(options.minutes) === 0
+    const minutes = options.minutes === undefined || options.minutes === null || options.minutes === ''
       ? undefined
       : Number(options.minutes);
     const annual = options.annual === true

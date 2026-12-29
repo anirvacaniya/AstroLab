@@ -3321,7 +3321,9 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
     const base = calcBodyBase(jdUt, bodyId, truePos);
     let lon = base.tropLon;
     if (opts.sidMode) {
-      const aya = getAyanamsa(jdUt, opts.sidMode, { apparent: !truePos, truePos });
+      const baseMode = String(opts.sidMode).replace('_APP', '').replace('_JH', '');
+      const apparent = String(opts.sidMode).endsWith('_APP') ? true : (String(opts.sidMode).endsWith('_JH') ? false : !truePos);
+      const aya = getAyanamsa(jdUt, baseMode, { apparent, truePos });
       lon = norm360(lon - aya);
     }
     return { lon, tropLon: base.tropLon, lat: base.lat, speed: base.speed, ra: base.ra, dec: base.dec };
@@ -6257,8 +6259,11 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
             const om = Math.round(orb * 60);
             let pNote = '';
             if (n2 !== 'ASC' && n2 !== 'MC') {
-              if (Math.abs(d1 - d2) <= 1.0) pNote = ` / 同纬（${Math.abs(d1 - d2).toFixed(2)}°）`;
-              else if (Math.abs(d1 + d2) <= 1.0) pNote = ` / 反纬（${Math.abs(d1 + d2).toFixed(2)}°）`;
+              const pDiff = Math.abs(d1 - d2), cpDiff = Math.abs(d1 + d2);
+              if (pDiff <= 1.0 && cpDiff <= 1.0) {
+                pNote = pDiff <= cpDiff ? ` / 同纬（${pDiff.toFixed(2)}°）` : ` / 反纬（${cpDiff.toFixed(2)}°）`;
+              } else if (pDiff <= 1.0) pNote = ` / 同纬（${pDiff.toFixed(2)}°）`;
+              else if (cpDiff <= 1.0) pNote = ` / 反纬（${cpDiff.toFixed(2)}°）`;
             }
             seenAspPairs.add(`${n1}|${n2}`);
             aspects.push({ a: n1, b: n2, type: aname + (pNote ? (pNote.includes('同纬') ? ' / 同纬（P）' : ' / 反纬（CP）') : ''), orb: `${Math.floor(om / 60)}°${String(om % 60).padStart(2, '0')}'${pNote ? ' / ' + pNote.match(/[（(](.*)[）)]/)[1] : ''}`, ap });
@@ -6274,7 +6279,11 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
         if (n1 === 'ASC' || n1 === 'MC' || n2 === 'ASC' || n2 === 'MC') continue;
         if (seenAspPairs.has(`${n1}|${n2}`)) continue;
         const pDiff = Math.abs(d1 - d2), cpDiff = Math.abs(d1 + d2);
-        if (pDiff <= 1.0) {
+        if (pDiff <= 1.0 && cpDiff <= 1.0) {
+          aspects.push(pDiff <= cpDiff
+            ? { a: n1, b: n2, type: '同纬（Parallel）', orb: `${pDiff.toFixed(2)}°`, ap: '—' }
+            : { a: n1, b: n2, type: '反纬（Contra-Parallel）', orb: `${cpDiff.toFixed(2)}°`, ap: '—' });
+        } else if (pDiff <= 1.0) {
           aspects.push({ a: n1, b: n2, type: '同纬（Parallel）', orb: `${pDiff.toFixed(2)}°`, ap: '—' });
         } else if (cpDiff <= 1.0) {
           aspects.push({ a: n1, b: n2, type: '反纬（Contra-Parallel）', orb: `${cpDiff.toFixed(2)}°`, ap: '—' });
@@ -6351,11 +6360,13 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
         const p1 = CL7_DEFS[i], p2 = CL7_DEFS[j];
         const r12 = receptionWays(p1.cn, pos[p2.key].lon); // p1 receives p2
         const r21 = receptionWays(p2.cn, pos[p1.key].lon); // p2 receives p1
-        const asp = aspects.find(x => (x.a === p1.en && x.b === p2.en) || (x.a === p2.en && x.b === p1.en));
+        const isPtolemaic = (x) => /^(合|冲|拱|刑|六合)(?:[（( ]|$)/.test(x.type);
+        const asp = aspects.find(x => isPtolemaic(x) && ((x.a === p1.en && x.b === p2.en) || (x.a === p2.en && x.b === p1.en)));
         const aspStr = asp ? `${asp.ap === 'A' ? '入' : (asp.ap === 'S' ? '出' : '')}${asp.type.split(/[（( ]/)[0]}（${asp.orb.split(' ')[0]}）` : '无托勒密主相位';
         if ((r12.ways.includes('入庙') || r12.ways.includes('耀升')) && (r21.ways.includes('入庙') || r21.ways.includes('耀升'))) {
+          const w1 = r21.ways.join('+'), w2 = r12.ways.join('+');
           receptions.push({
-            type: `互容（${r21.ways.join('+')}）`,
+            type: w1 === w2 ? `互容（${w1}）` : `互容（${w1} ↔ ${w2}）`,
             pair: `${p1.cn} ↔ ${p2.cn}`,
             basis: `${p1.cn}落${r21.signCn}（${p2.cn}${r21.ways.join('+')}）；${p2.cn}落${r12.signCn}（${p1.cn}${r12.ways.join('+')}）`,
             aspect: aspStr
@@ -6662,7 +6673,7 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
 
   function calculate(input, rules = {}) {
     if (C && C.assertSupportedDate) C.assertSupportedDate(input);
-    const { year, month, day, hour, minute, second = 0, tz = 8.0, lon, gender = 'M' } = input;
+    const { year, month, day, hour, minute = 0, second = 0, tz = 8.0, lon = tz * 15.0, gender = 'M' } = input;
     const utHours = hour + minute / 60.0 + second / 3600.0 - tz;
     const jdUt = E.julday(year, month, day, utHours);
 
@@ -6806,12 +6817,31 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
       }
       const raw = shenShaFn(gzStr, false);
       // WenZhen "exclude own branch" rule for Year-branch (year) and Day-branch (day)
+      const pBr = gzStr[1];
+      const gY = sanheGroup(yearBranch), gD = sanheGroup(dayGz[1]);
+      const yXk = xunKong(yearGz), dXk = xunKong(dayGz);
+      const yrOnlySelf = new Set(['华盖','将星','驿马','劫煞','灾煞','亡神','桃花','孤辰','寡宿','丧门','吊客','披麻','勾绞煞','元辰','红鸾','天喜']);
+      const fromDayOnly = (item) => {
+        if (item === '华盖') return pBr === gD.hua && pBr !== gY.hua;
+        if (item === '将星') return pBr === gD.jiang && pBr !== gY.jiang;
+        if (item === '驿马') return pBr === gD.ma && pBr !== gY.ma;
+        if (item === '劫煞') return pBr === gD.jie && pBr !== gY.jie;
+        if (item === '灾煞') return pBr === gD.zai && pBr !== gY.zai;
+        if (item === '亡神') return pBr === gD.wang && pBr !== gY.wang;
+        if (item === '桃花') return pBr === gD.tao && pBr !== gY.tao;
+        return false;
+      };
+      const fromYearOnly = (item) => {
+        if (item === '华盖') return pBr === gY.hua && pBr !== gD.hua;
+        if (item === '空亡') return yXk.includes(pBr) && !dXk.includes(pBr);
+        return false;
+      };
       const mainList = [];
       const selfAlt = [];
       for (const item of raw) {
-        if (role === 'year' && ['华盖','将星','驿马','劫煞','灾煞','亡神','桃花','孤辰','寡宿','丧门','吊客','披麻','勾绞煞','元辰','红鸾','天喜'].includes(item)) {
+        if (role === 'year' && yrOnlySelf.has(item) && !fromDayOnly(item)) {
           selfAlt.push(`自坐${item}`);
-        } else if (role === 'day' && ['华盖','空亡'].includes(item)) {
+        } else if (role === 'day' && (item === '华盖' || item === '空亡') && !fromYearOnly(item)) {
           selfAlt.push(`自坐${item}`);
         } else {
           mainList.push(item);
@@ -6819,12 +6849,11 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
       }
       if (role === 'day' && SHILING_DAYS.has(gzStr)) mainList.push('十灵日');
       if (KUIGANG_GZ.has(gzStr)) selfAlt.push(role === 'day' ? '魁罡日' : '魁罡柱');
-      const pBr = gzStr[1];
       if (role !== 'day' && pBr === LU_NEXT[dayStem] && '乙丁己辛癸'.includes(dayStem)) selfAlt.push('阴刃（禄前法）');
       if (role === 'day' && pBr === LU_NEXT[yearStem] && '乙丁己辛癸'.includes(yearStem)) selfAlt.push('年干阴刃（禄前法）');
       if (role === 'year' && (pBr === CHONG_B[LU_NEXT[dayStem]] || pBr === CHONG_B[dayGz[1]])) selfAlt.push('飞刃');
       if (role === 'year' && xunKong(hourGz).includes(pBr)) selfAlt.push('时上空亡');
-      if (role === 'month' && !daYunForward && BRANCHES[(BRANCHES.indexOf(yearBranch) + 9) % 12] === pBr) selfAlt.push('古法阴男勾神（命后三辰）');
+      if (role === 'month' && !daYunForward && BRANCHES[(BRANCHES.indexOf(yearBranch) + 9) % 12] === pBr) selfAlt.push(`古法${isMale ? '阴男' : '阳女'}勾神（命后三辰）`);
       if (role === 'hour' && JIE_SHA_M[monthBranch] === pBr) selfAlt.push('月支劫煞');
       return {
         pillar: pTitle, gz: gzStr,
@@ -7797,7 +7826,7 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
 
   function calculate(input) {
     if (C && C.assertSupportedDate) C.assertSupportedDate(input);
-    const { year, month, day, hour, minute, second = 0, tz = 8.0, lat, lon } = input;
+    const { year, month, day, hour, minute = 0, second = 0, tz = 8.0, lat = 35.0, lon = tz * 15.0 } = input;
     const utHours = hour + minute / 60.0 + second / 3600.0 - tz;
     const jdUt = E.julday(year, month, day, utHours);
 
@@ -8564,7 +8593,9 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
   }
 
   const clean=s=>typeof s==='string'?s.trim():'';
-  const canon=s=>s.replace(/(特别行政区|自治区|省|市|区|县)$/,'');
+  const tcAlias={'區':'区','臺':'台','門':'门','蓮':'莲','縣':'县','鄉':'乡','蘭':'兰','鎮':'镇','東':'东','間':'间','員':'员','雲':'云','庫':'库','鹽':'盐','壯':'壮','圍':'围','園':'园','義':'义','觀':'观','豐':'丰','濱':'滨','車':'车','達':'达','長':'长','關':'关','雙':'双','頭':'头','樹':'树','魚':'鱼','鶯':'莺','將':'将','軍':'军','頂':'顶','營':'营','後':'后','龍':'龙','復':'复','興':'兴','線':'线','羅':'罗','萬':'万','巒':'峦','華':'华','蘆':'芦','灣':'湾','壢':'坜','崙':'仑','結':'结','來':'来','內':'内','腳':'脚','麥':'麦','邊':'边','愛':'爱','綠':'绿','島':'岛','滿':'满','壇':'坛','橋':'桥','龜':'龟','壽':'寿','銅':'铜','鑼':'锣','獅':'狮','勢':'势','棲':'栖','橫':'横','歸':'归','烏':'乌','瑪':'玛','岡':'冈','廟':'庙','館':'馆','蘇':'苏','鳥':'鸟','貢':'贡','樂':'乐','霧':'雾','鳳':'凤','彌':'弥','恆':'恒','學':'学','濃':'浓','裡':'里','榮':'荣','嶼':'屿','馬':'马','國':'国','寶':'宝','楊':'杨','峽':'峡','連':'连','寧':'宁','莊':'庄'};
+  const normTc=s=>String(s||'').replace(/./g,c=>tcAlias[c]||c);
+  const canon=s=>normTc(s).replace(/(特别行政区|维吾尔自治区|回族自治区|壮族自治区|自治区|自治州|自治县|地区|省|市|区|县)$/,'');
   let places;
   function resolve(name,lon) {
     if(!name || !Number.isFinite(lon))return null;
@@ -8572,16 +8603,26 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       places=[];
       for(const [prov,cities] of g.ChinaGeoDB.DATA) for(const [city,lat,lng,children] of cities) {
         places.push([[...new Set([prov,city])],lat,lng]);
-        for(const [dist,y,x] of children)places.push([[...new Set([prov,city,dist])],y,x]);
+        if(prov===city) places.push([[prov,city],lat,lng]);
+        for(const [dist,y,x] of children) {
+          places.push([[...new Set([prov,city,dist])],y,x]);
+          if(prov===city) places.push([[prov,city,dist],y,x]);
+        }
       }
     }
-    const q=name.replace(/\s/g,'');
-    const hits=places.filter(([parts,,x])=>{
+    const q=normTc(name).replace(/\s/g,'');
+    const seen=new Set();
+    const hits=places.filter(([parts,y,x])=>{
       if(Math.abs(lon-x)>.6)return false;
-      return parts.some((_,j)=>{
+      const ok=parts.some((_,j)=>{
         const suffix=parts.slice(j);
-        return suffix.join('')===q || suffix.map(canon).join('')===q;
+        return suffix.map(normTc).join('')===q || suffix.map(canon).join('')===q;
       });
+      if(!ok)return false;
+      const k=`${y},${x}`;
+      if(seen.has(k))return false;
+      seen.add(k);
+      return true;
     });
     return hits.length===1 ? hits[0][1] : null;
   }
@@ -9188,10 +9229,12 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
   const saved = new WeakMap();
 
   function build(d, opts = {}) {
-    const minutes = opts.minutes ?? d.input.uncertaintyMinutes;
+    const minutes = opts.minutes !== undefined
+      ? opts.minutes
+      : (d.input.uncertaintyMinutes === 0 ? null : d.input.uncertaintyMinutes);
     const o = {
       year: Number(opts.year ?? new Date().getFullYear()),
-      minutes: minutes == null || minutes === '' || Number(minutes) === 0 ? null : Number(minutes),
+      minutes: minutes == null || minutes === '' ? null : Number(minutes),
       month: Number(opts.month ?? 0),
       day: Number(opts.day ?? 1),
       annual: opts.annual == null || opts.annual === true ? Object.keys(names) :
@@ -10996,6 +11039,27 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       const civil=c;
       c=R.context(c.d,c.o,{start:anniversary(c,c.year),end:anniversary(c,c.year+1)});
       c.westCharts=civil.westCharts;
+      // Scan civil-year Jan 1..birthday window separately so the shared index covers the full civil year.
+      if (civil.start < c.start) {
+        const pre = R.context(civil.d, civil.o, { start: civil.start, end: c.start });
+        pre.event = (system, a, label, b = a) => {
+          if (a < civil.end && (b === a ? a >= civil.start : b > civil.start)) civil.event(system, a, label, b);
+        };
+        transits(pre);
+        const A = globalThis.Astronomy;
+        if (A) {
+          for (const [name, search, next] of [
+            ['日食', A.SearchGlobalSolarEclipse, A.NextGlobalSolarEclipse],
+            ['月食', A.SearchLunarEclipse, A.NextLunarEclipse],
+          ]) {
+            let x = search(civil.start - 2451545);
+            while (x.peak.ut + 2451545 < c.start) {
+              civil.event('western', x.peak.ut + 2451545, name);
+              x = next(x.peak);
+            }
+          }
+        }
+      }
       // The shared index still describes January–December of the selected civil year.
       c.event=(system,a,label,b=a)=>{
         if(a<civil.end && (b===a?a>=civil.start:b>civil.start))civil.event(system,a,label,b);
@@ -13833,7 +13897,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     }
     const month = Number(options.month || 0);
     const day = Number(options.day || 1);
-    const minutes = options.minutes == null || options.minutes === '' || Number(options.minutes) === 0
+    const minutes = options.minutes === undefined || options.minutes === null || options.minutes === ''
       ? undefined
       : Number(options.minutes);
     const annual = options.annual === true
@@ -14993,7 +15057,8 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     const actVdMd = data.vedic.vimshottari.find(m => inYear(m.start, m.end, focusYear));
     const actVdAd = actVdMd?.ads.find(a => inYear(a.start, a.end, focusYear));
     const actSade = data.vedic.sadeSati.find(s => inYear(s.start, s.end, focusYear));
-    const actProf = global.AstroReport.profectionYears(ctxW).find(p => p.start < `${focusYear + 1}-01-01` && p.end > `${focusYear}-01-01`);
+    const actProfs = global.AstroReport.profectionYears(ctxW).filter(p => p.start < `${focusYear + 1}-01-01` && p.end > `${focusYear}-01-01`);
+    const actProf = actProfs[actProfs.length - 1] || actProfs[0];
     const actBzDy = data.bazi.daYunRows.find(r => focusYear >= r.startYear && focusYear < r.endYear);
     const actBzLn = data.bazi.liuNianRows.find(r => r.year === focusYear);
     const actZwLn = (data.ziwei.liuNianRows || []).find(r => Number(String(r.yearStr).slice(0, 4)) === focusYear);
