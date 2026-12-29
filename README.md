@@ -114,7 +114,7 @@
 - **星历来源**：优先使用随项目分发的 [Astronomy Engine](https://github.com/cosinekitty/astronomy)；不可用时由 [js/ephemeris.js](js/ephemeris.js) 提供本地解析算法兜底。时刻显示精确至秒，实际精度仍受出生时间、坐标与算法口径影响。
 - **地区库来源**：
   - 中国省市区县库（[js/cn_geo.js](js/cn_geo.js)）：34 个省级入口、391 个市级或直辖入口及 3,203 个下级地点（补充数据来自 [AreaCity](https://github.com/xiangyuecn/AreaCity-JsSpider-StatsGov/releases/tag/2025.251231.260403)，GCJ-02 近似转换；台湾部分参考点由 [2011 年乡镇界图](https://github.com/ronnywang/twgeojson)估算）。
-  - 全球城市库（[js/world_geo.js](js/world_geo.js)）：基于 [GeoNames](https://download.geonames.org/export/dump/) `cities15000` 与 `alternateNamesV2` 精简生成（CC BY 4.0 许可），涵盖中国以外的 31,981 座城市与 351 个 IANA 时区，其中 9,725 座附带中文名，支持中英文、常用缩写及按日期自动推算夏令时 UTC 偏移。
+  - 全球城市库（[js/world_geo.js](js/world_geo.js)）：基于 [GeoNames](https://download.geonames.org/export/dump/) `cities15000` 与 `alternateNamesV2` 精简生成（CC BY 4.0 许可），保留中国以外人口 ≥ 10 万的城市及各国家/地区最大城市保底，共 5,632 座城市、240 个国家/地区与 330 个 IANA 时区（其中 2,915 座附带中文名），支持中英文、常用缩写及按日期自动推算夏令时 UTC 偏移。
 
 ## 本地开发
 
