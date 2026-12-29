@@ -16,7 +16,7 @@ html = html.replace(/<script([^>]*)\ssrc="([^"]+)"([^>]*)><\/script>/g, (_, a, s
   return `<script${a}${b}>\n${code}\n</script>`;
 });
 
-if (count !== 24) throw new Error(`Expected 24 inlined scripts, got ${count}`);
+if (count !== 25) throw new Error(`Expected 25 inlined scripts, got ${count}`);
 if (/<script[^>]+src=|<link[^>]+rel="stylesheet"/.test(html)) {
   throw new Error('Residual external script or stylesheet tag found in single-file bundle');
 }

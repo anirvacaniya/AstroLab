@@ -59,14 +59,28 @@
     { name: '圣保罗', alias: 'Sao Paulo', lat: -23.5505, lon: -46.6333, tz: -3 },
   ];
 
-  function searchPlaces(q) {
+  function searchPlaces(q, opts) {
     const s = String(q || '').trim().toLowerCase();
     if (!s) return [];
     const out = [];
+    const seen = new Set();
     if (global.ChinaGeoDB?.search) {
-      global.ChinaGeoDB.search(s).slice(0, 8).forEach(r => {
+      global.ChinaGeoDB.search(s).slice(0, 6).forEach(r => {
+        const key = `${Number(r.lat).toFixed(2)},${Number(r.lon).toFixed(2)}`;
+        seen.add(key);
         out.push({ name: r.dist || r.city || r.label, label: r.label, lat: r.lat, lon: r.lon, tz: r.tz ?? 8 });
       });
+    }
+    if (global.WorldGeoDB?.search) {
+      const worldHits = global.WorldGeoDB.search(s, { limit: 10, date: opts?.date || '' });
+      for (const w of worldHits) {
+        const key = `${Number(w.lat).toFixed(2)},${Number(w.lon).toFixed(2)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(w);
+        if (out.length >= 12) break;
+      }
+      return out.slice(0, 12);
     }
     for (const c of WORLD_CITIES) {
       if (c.name.toLowerCase().includes(s) || c.alias.toLowerCase().includes(s)) {
@@ -614,7 +628,8 @@
     };
     if (pSearch && pMatches) {
       pSearch.oninput = () => {
-        const list = searchPlaces(pSearch.value);
+        const birthDate = form.elements.date?.value || '';
+        const list = searchPlaces(pSearch.value, { date: birthDate });
         pMatches.innerHTML = list.length
           ? list.map(m => `<button type="button" class="sr-match-btn" data-cf-pick="${esc(JSON.stringify(m))}">${esc(m.label)} <small>${fmtTzLabel(m.tz)}</small></button>`).join('')
           : (pSearch.value.trim() ? '<span class="exp-param-hint">未找到匹配城市，可直接填写下方经纬度</span>' : '');

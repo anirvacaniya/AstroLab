@@ -112,7 +112,9 @@
 | 七政 | 洞微百六限与小限、太岁轮值表的年限不同，查阅交接时以对应表格的起止日期与年龄标注为准 |
 
 - **星历来源**：优先使用随项目分发的 [Astronomy Engine](https://github.com/cosinekitty/astronomy)；不可用时由 [js/ephemeris.js](js/ephemeris.js) 提供本地解析算法兜底。时刻显示精确至秒，实际精度仍受出生时间、坐标与算法口径影响。
-- **地区库来源**：内置 34 个省级入口、391 个市级或直辖入口及 3,203 个下级地点（含部分旧地名与开发区，参考坐标可能与实际出生地略有偏差）。补充数据来自 [AreaCity](https://github.com/xiangyuecn/AreaCity-JsSpider-StatsGov/releases/tag/2025.251231.260403)（GCJ-02 近似转换），台湾部分参考点由 [2011 年乡镇界图](https://github.com/ronnywang/twgeojson)估算，来源与许可见 [js/cn_geo.js](js/cn_geo.js)。
+- **地区库来源**：
+  - 中国省市区县库（[js/cn_geo.js](js/cn_geo.js)）：34 个省级入口、391 个市级或直辖入口及 3,203 个下级地点（补充数据来自 [AreaCity](https://github.com/xiangyuecn/AreaCity-JsSpider-StatsGov/releases/tag/2025.251231.260403)，GCJ-02 近似转换；台湾部分参考点由 [2011 年乡镇界图](https://github.com/ronnywang/twgeojson)估算）。
+  - 全球城市库（[js/world_geo.js](js/world_geo.js)）：基于 [GeoNames](https://download.geonames.org/export/dump/) `cities15000` 与 `alternateNamesV2` 精简生成（CC BY 4.0 许可），涵盖中国以外的 31,981 座城市与 351 个 IANA 时区，其中 9,725 座附带中文名，支持中英文、常用缩写及按日期自动推算夏令时 UTC 偏移。
 
 ## 本地开发
 
@@ -138,3 +140,11 @@ node tests/ui.cjs         # 使用本机 Chrome / Chromium 验证两个入口与
   git archive --format=zip --prefix=AstroLab/ -o ../AstroLab.zip HEAD
   ```
 - **私有校验**：公开测试使用示例命盘；如需接入本地参考资料，可添加 `tests/private/jhora.cjs`（已被 `.gitignore` 忽略），运行 `node tests/correctness.cjs` 时会自动加载。
+
+## 开源协议
+
+本项目采用 [GNU General Public License v3.0](LICENSE) 开源协议。
+
+## 支持与赞助
+
+如果这个项目对你有帮助，欢迎通过 [Buy Me a Coffee](https://buymeacoffee.com/akira304moto) 请作者喝杯咖啡。
