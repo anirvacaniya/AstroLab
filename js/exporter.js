@@ -1239,7 +1239,7 @@
 
   function getSingleMdFile(data, tabKey, options = {}) {
     if (options.originalOnly) {
-      return baseFile(data, tabKey);
+      return baseFile(markdownData(data), tabKey);
     }
     const report = exportReport(data, options);
     const file = baseFile(markdownData(data), tabKey, report);
@@ -1282,7 +1282,7 @@
   }
 
   function getAllMergedMdFile(data, options = {}) {
-    const shown = options.originalOnly ? data : markdownData(data);
+    const shown = markdownData(data);
     const st = formatStamp(shown.input);
     const report = options.originalOnly ? null : exportReport(data, options);
     const all = systems.map(key => baseFile(shown, key, report));

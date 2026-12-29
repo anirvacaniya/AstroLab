@@ -43,7 +43,8 @@
     return hits.length===1 ? hits[0][1] : null;
   }
 
-  const isLunar = r => [r?.calendar,r?.input?.calendar].some(k=>['lunar','农历','農曆'].includes(k));
+  const isLunar = (r, legacy = false) => (legacy ? [r?.calendar] : [r?.calendar, r?.input?.calendar])
+    .some(k => ['lunar', '农历', '農曆'].includes(k));
   function normalize(record,legacy,zones) {
     if(!record || typeof record.id!=='string' || !record.id.trim() || typeof record.name!=='string' ||
        record.id.length>200 || record.name.length>500)return null;
@@ -61,7 +62,7 @@
         uncertaintyMinutes:null,locationName:name||clean(l)||clean(record.locationName)||clean(record.birthPlace)};
     }
     if (!i) return null;
-    if (isLunar(record)) {
+    if (isLunar(record, legacy)) {
       const flag=i.isLeap ?? record.isLeap ?? false;
       if (![true,false,0,1,'0','1','true','false'].includes(flag)) return null;
       const date=solar(i.year,i.month,i.day,[true,1,'1','true'].includes(flag));

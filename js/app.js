@@ -9,6 +9,8 @@
     tempChart: null,
     cmpIdxA: 0,
     cmpIdxB: -1,
+    cmpIdA: '',
+    cmpIdB: '',
     tab: 'overview',
     prevTab: 'overview',
     focusYear: new Date().getFullYear(),
@@ -84,9 +86,10 @@
     return F()?.lib?.list() || [];
   }
 
+  const TEMP_POOL_ID = '__temp_chart__';
   function getComparePool() {
     const cases = getAllCases();
-    return state.tempChart ? [state.tempChart, ...cases] : cases;
+    return state.tempChart ? [{ ...state.tempChart, id: TEMP_POOL_ID }, ...cases] : cases;
   }
 
   function getCurrentCompareIdx(pool) {
@@ -98,11 +101,30 @@
 
   function syncPresetSelect(resetToActive = false) {
     const pool = getComparePool();
-    if (resetToActive || state.cmpIdxA < 0 || state.cmpIdxA >= pool.length) {
+    if (resetToActive) {
       state.cmpIdxA = getCurrentCompareIdx(pool);
+      state.cmpIdA = pool[state.cmpIdxA]?.id || '';
+      if (state.cmpIdB && state.cmpIdB !== state.cmpIdA) {
+        const ib = pool.findIndex(p => p.id === state.cmpIdB);
+        state.cmpIdxB = ib;
+        if (ib < 0) state.cmpIdB = '';
+      } else {
+        state.cmpIdxB = -1;
+        state.cmpIdB = '';
+      }
+      return;
     }
-    if (state.cmpIdxB >= pool.length || state.cmpIdxB === state.cmpIdxA) {
+    const ia = state.cmpIdA ? pool.findIndex(p => p.id === state.cmpIdA) : -1;
+    if (ia >= 0) state.cmpIdxA = ia;
+    else {
+      state.cmpIdxA = getCurrentCompareIdx(pool);
+      state.cmpIdA = pool[state.cmpIdxA]?.id || '';
+    }
+    const ib = state.cmpIdB ? pool.findIndex(p => p.id === state.cmpIdB) : -1;
+    if (ib >= 0 && ib !== state.cmpIdxA) state.cmpIdxB = ib;
+    else {
       state.cmpIdxB = -1;
+      state.cmpIdB = '';
     }
   }
 
@@ -136,7 +158,7 @@
 
   function loadChart(inp, opts = {}) {
     if (opts.id) { state.activeId = opts.id; state.tempChart = null; }
-    else if (opts.tempRec) { state.tempChart = opts.tempRec; }
+    else if (opts.tempRec) { state.activeId = ''; state.tempChart = opts.tempRec; }
     _lastRenderTab = null;
     state.data = computeAll(inp);
     Object.assign(state.west,{srCustomLoc:null,srLocOpen:false,srQuery:'',lrDate:null,
@@ -728,6 +750,10 @@
   let _lastRenderTab = null;
 
   function render() {
+    if (bindTimelinePlayhead._cleanup) {
+      bindTimelinePlayhead._cleanup();
+      bindTimelinePlayhead._cleanup = null;
+    }
     const root = $('lab-main');
     if (!root) return;
     const hasChart = Boolean(state.data);
@@ -754,7 +780,7 @@
         onImported(res) {
           const all = getAllCases();
           if (all.length) loadChart(all[0].input, { id: all[0].id });
-          toast(`导入完成：新增 ${res.added}，更新 ${res.updated}`);
+          toast(`导入完成：新增 ${res.added}，更新 ${res.updated}${res.missingLat ? `（其中 ${res.missingLat} 条缺纬度已暂填 35°N，请核对坐标）` : ''}`);
         },
       });
       return;
@@ -861,6 +887,10 @@
 
   // Center-playhead horizontal scroll ruler for 5-system timeline (like iOS camera dial / video editor)
   function bindTimelinePlayhead(root) {
+    if (bindTimelinePlayhead._cleanup) {
+      bindTimelinePlayhead._cleanup();
+      bindTimelinePlayhead._cleanup = null;
+    }
     const stage = root.querySelector('.tl-scroll-stage');
     const canvas = stage?.querySelector('.tl-canvas');
     if (!stage || !canvas) return;
@@ -898,7 +928,7 @@
     let rafId = 0;
     const syncFromScroll = () => {
       rafId = 0;
-      if (!ready) return;
+      if (!ready || !stage.isConnected || !state.data) return;
       const frac = Math.max(0, Math.min(1, stage.scrollLeft / canvasW()));
       const y = Math.max(minYr, Math.min(minYr + span, Math.floor(minYr + frac * span)));
       if (y === lastYr) return;
@@ -966,6 +996,7 @@
     window.addEventListener('mouseup', onUp);
     bindTimelinePlayhead._cleanup = () => {
       clearTimeout(initTimer);
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
@@ -1006,29 +1037,32 @@
         if (rec) openChartEditor(rec, false);
       },
       onDelete(id, name) {
-        syncPresetSelect();
         if (state.activeId === id) {
           const first = getAllCases()[0];
           if (first) loadChart(first.input, { id: first.id });
           else clearChart();
-        } else if (state.tab === 'compare') {
-          render();
+        } else {
+          syncPresetSelect();
+          if (state.tab === 'compare') render();
         }
+        _libUiState.activeId = state.tempChart ? '' : state.activeId;
         toast(`已删除：${name}`);
       },
       onClear() {
         clearChart();
+        _libUiState.activeId = '';
         toast('已清空命例库');
       },
       onChanged(msg) {
-        syncPresetSelect();
         if (!state.data) {
           const defId = F()?.lib?.defaultId();
           const first = (defId && F().lib.get(defId)) || getAllCases()[0];
           if (first) loadChart(first.input, { id: first.id });
-        } else if (state.tab === 'compare') {
-          render();
+        } else {
+          syncPresetSelect();
+          if (state.tab === 'compare') render();
         }
+        _libUiState.activeId = state.tempChart ? '' : state.activeId;
         if (msg) toast(msg);
       },
     });
@@ -1426,9 +1460,8 @@
       // Compare swap
       if (ds.cmpSwap !== undefined) {
         if (state.cmpIdxB < 0) return;
-        const tmp = state.cmpIdxA;
-        state.cmpIdxA = state.cmpIdxB;
-        state.cmpIdxB = tmp;
+        const tmpIdx = state.cmpIdxA; state.cmpIdxA = state.cmpIdxB; state.cmpIdxB = tmpIdx;
+        const tmpId = state.cmpIdA; state.cmpIdA = state.cmpIdB; state.cmpIdB = tmpId;
         render(); return;
       }
 
@@ -1628,8 +1661,18 @@
         render();
       }
       if (e.target.id === 'v-dasha-sys') { state.vedic.dashaSys = e.target.value; state.vedic.expMd = -1; state.vedic.expAd = -1; render(); }
-      if (e.target.dataset.cmpSlot === 'a') { state.cmpIdxA = Number(e.target.value); render(); }
-      if (e.target.dataset.cmpSlot === 'b') { state.cmpIdxB = Number(e.target.value); render(); }
+      if (e.target.dataset.cmpSlot === 'a') {
+        const pool = getComparePool();
+        state.cmpIdxA = Number(e.target.value);
+        state.cmpIdA = pool[state.cmpIdxA]?.id || '';
+        render();
+      }
+      if (e.target.dataset.cmpSlot === 'b') {
+        const pool = getComparePool();
+        state.cmpIdxB = Number(e.target.value);
+        state.cmpIdB = pool[state.cmpIdxB]?.id || '';
+        render();
+      }
       if (e.target.matches('[data-exp-annual], [data-exp-daily]')) {
         const group=e.target.closest('[data-exp-scope]');
         const annual=group.querySelector('[data-exp-annual]');

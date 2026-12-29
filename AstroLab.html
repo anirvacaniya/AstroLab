@@ -8548,7 +8548,8 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     return hits.length===1 ? hits[0][1] : null;
   }
 
-  const isLunar = r => [r?.calendar,r?.input?.calendar].some(k=>['lunar','农历','農曆'].includes(k));
+  const isLunar = (r, legacy = false) => (legacy ? [r?.calendar] : [r?.calendar, r?.input?.calendar])
+    .some(k => ['lunar', '农历', '農曆'].includes(k));
   function normalize(record,legacy,zones) {
     if(!record || typeof record.id!=='string' || !record.id.trim() || typeof record.name!=='string' ||
        record.id.length>200 || record.name.length>500)return null;
@@ -8566,7 +8567,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         uncertaintyMinutes:null,locationName:name||clean(l)||clean(record.locationName)||clean(record.birthPlace)};
     }
     if (!i) return null;
-    if (isLunar(record)) {
+    if (isLunar(record, legacy)) {
       const flag=i.isLeap ?? record.isLeap ?? false;
       if (![true,false,0,1,'0','1','true','false'].includes(flag)) return null;
       const date=solar(i.year,i.month,i.day,[true,1,'1','true'].includes(flag));
@@ -13600,7 +13601,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
 
   function getSingleMdFile(data, tabKey, options = {}) {
     if (options.originalOnly) {
-      return baseFile(data, tabKey);
+      return baseFile(markdownData(data), tabKey);
     }
     const report = exportReport(data, options);
     const file = baseFile(markdownData(data), tabKey, report);
@@ -13643,7 +13644,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
   }
 
   function getAllMergedMdFile(data, options = {}) {
-    const shown = options.originalOnly ? data : markdownData(data);
+    const shown = markdownData(data);
     const st = formatStamp(shown.input);
     const report = options.originalOnly ? null : exportReport(data, options);
     const all = systems.map(key => baseFile(shown, key, report));
@@ -15446,7 +15447,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         const pChar = P_SHORT_CN[p.enKey] || (P_CN[p.enKey] || '').slice(0, 1) || p.glyph;
         svg += `<line x1="${tx.toFixed(1)}" y1="${ty.toFixed(1)}" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${ink}" stroke-width="0.8" opacity="0.6"/>`;
         svg += `<g class="wheel-planet outer${isSel ? ' selected' : ''}" data-wbody="${esc(p.enKey)}" role="button" tabindex="0">
-          <title>${outer.label} · ${P_CN[p.enKey]} ${SIGNS_CN[Math.floor(p.lon / 30)]} ${(p.lon % 30).toFixed(1)}°</title>
+          <title>${esc(outer.label)} · ${P_CN[p.enKey]} ${SIGNS_CN[Math.floor(p.lon / 30)]} ${(p.lon % 30).toFixed(1)}°</title>
           <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="12.5" fill="url(#w-cap)" stroke="${ink}" stroke-width="${isSel ? 2 : 1.1}" filter="url(#w-drop)"/>
           <text x="${px.toFixed(1)}" y="${py.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="800" fill="${ink}">${esc(pChar)}</text>
         </g>`;
@@ -18213,10 +18214,17 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       const prevIds = new Set(s.cases.map(c => c.id));
       const importedIds = new Set(parsed.records.keys());
       const localOnly = s.cases.filter(c => !importedIds.has(c.id));
-      let added = 0, updated = 0;
+      let added = 0, updated = 0, missingLat = 0;
       const importedList = [];
       for (const rec of parsed.records.values()) {
-        if (rec.input.lat == null) rec.input.lat = 35;
+        if (rec.input.lat == null) {
+          rec.input.lat = 35;
+          missingLat++;
+          const tag = '[纬度待确认：导入时缺失纬度，已暂填 35°N]';
+          if (!String(rec.note || '').includes('纬度待确认')) {
+            rec.note = rec.note ? `${rec.note} ${tag}` : tag;
+          }
+        }
         if (prevIds.has(rec.id)) updated++;
         else added++;
         importedList.push(rec);
@@ -18226,7 +18234,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         s.defaultCaseId = data.defaultCaseId;
       }
       saveStore();
-      return { added, updated, lunar: parsed.lunar, invalid: parsed.invalid, issues: parsed.issues };
+      return { added, updated, lunar: parsed.lunar, invalid: parsed.invalid, missingLat, issues: parsed.issues };
     },
   };
 
@@ -18618,10 +18626,23 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       if (!dm || !tm) { showErr('请填写有效的公历日期与时刻'); return null; }
       const year = +dm[1], month = +dm[2], day = +dm[3];
       const hour = +tm[1], minute = +tm[2], second = +(tm[3] || 0);
-      const lat = Number(form.elements.lat.value), lon = Number(form.elements.lon.value), tz = Number(form.elements.tz.value);
       if (year < 1800 || year > 2200) { showErr('年份需在 1800–2200 范围内'); return null; }
-      if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
-        showErr('请检查经纬度范围（纬度 ±90°，经度 ±180°）'); return null;
+      const dtChk = new Date(Date.UTC(year, month - 1, day));
+      if (month < 1 || month > 12 || dtChk.getUTCFullYear() !== year || dtChk.getUTCMonth() !== month - 1 || dtChk.getUTCDate() !== day) {
+        showErr('请填写合法的公历日期'); return null;
+      }
+      if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) {
+        showErr('请填写合法的出生时刻'); return null;
+      }
+      const rawLat = String(form.elements.lat.value ?? '').trim();
+      const rawLon = String(form.elements.lon.value ?? '').trim();
+      const rawTz = String(form.elements.tz.value ?? '').trim();
+      if (!rawLat || !rawLon || !rawTz) {
+        showErr('经纬度和时区不能为空'); return null;
+      }
+      const lat = Number(rawLat), lon = Number(rawLon), tz = Number(rawTz);
+      if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180 || !Number.isFinite(tz) || Math.abs(tz) > 14) {
+        showErr('请检查经纬度与时区范围（纬度 ±90°，经度 ±180°，时区 ±14）'); return null;
       }
       const locName = String(form.elements.locationName.value || '').trim();
       const name = String(form.elements.name.value || '').trim() || '未命名';
@@ -18646,6 +18667,11 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
 
     const runOnly = root.querySelector('.cf-run-only');
     const saveRun = root.querySelector('.cf-save-run');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (saveRun) saveRun.click();
+      else if (runOnly) runOnly.click();
+    });
     if (runOnly) runOnly.onclick = () => {
       const rec = collectRecord();
       if (!rec) return;
@@ -18672,6 +18698,8 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
             handlers.onImported?.(res);
           } catch (err) {
             showErr(`导入失败：${err.message || err}`);
+          } finally {
+            startImp.value = '';
           }
         };
         reader.readAsText(file, 'utf-8');
@@ -18848,7 +18876,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         reader.onload = () => {
           try {
             const res = lib.importJson(String(reader.result || ''));
-            handlers.onChanged?.(`导入完成：新增 ${res.added}，更新 ${res.updated}${res.lunar ? `（含农历 ${res.lunar}）` : ''}${res.invalid ? `，跳过无效 ${res.invalid}` : ''}`);
+            handlers.onChanged?.(`导入完成：新增 ${res.added}，更新 ${res.updated}${res.lunar ? `（含农历 ${res.lunar}）` : ''}${res.invalid ? `，跳过无效 ${res.invalid}` : ''}${res.missingLat ? `，${res.missingLat} 条缺纬度已暂填 35°N（请在备注与坐标中核对）` : ''}`);
             rerender();
           } catch (err) {
             handlers.onChanged?.(`导入失败：${err.message || err}`);
@@ -19519,6 +19547,8 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     tempChart: null,
     cmpIdxA: 0,
     cmpIdxB: -1,
+    cmpIdA: '',
+    cmpIdB: '',
     tab: 'overview',
     prevTab: 'overview',
     focusYear: new Date().getFullYear(),
@@ -19594,9 +19624,10 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     return F()?.lib?.list() || [];
   }
 
+  const TEMP_POOL_ID = '__temp_chart__';
   function getComparePool() {
     const cases = getAllCases();
-    return state.tempChart ? [state.tempChart, ...cases] : cases;
+    return state.tempChart ? [{ ...state.tempChart, id: TEMP_POOL_ID }, ...cases] : cases;
   }
 
   function getCurrentCompareIdx(pool) {
@@ -19608,11 +19639,30 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
 
   function syncPresetSelect(resetToActive = false) {
     const pool = getComparePool();
-    if (resetToActive || state.cmpIdxA < 0 || state.cmpIdxA >= pool.length) {
+    if (resetToActive) {
       state.cmpIdxA = getCurrentCompareIdx(pool);
+      state.cmpIdA = pool[state.cmpIdxA]?.id || '';
+      if (state.cmpIdB && state.cmpIdB !== state.cmpIdA) {
+        const ib = pool.findIndex(p => p.id === state.cmpIdB);
+        state.cmpIdxB = ib;
+        if (ib < 0) state.cmpIdB = '';
+      } else {
+        state.cmpIdxB = -1;
+        state.cmpIdB = '';
+      }
+      return;
     }
-    if (state.cmpIdxB >= pool.length || state.cmpIdxB === state.cmpIdxA) {
+    const ia = state.cmpIdA ? pool.findIndex(p => p.id === state.cmpIdA) : -1;
+    if (ia >= 0) state.cmpIdxA = ia;
+    else {
+      state.cmpIdxA = getCurrentCompareIdx(pool);
+      state.cmpIdA = pool[state.cmpIdxA]?.id || '';
+    }
+    const ib = state.cmpIdB ? pool.findIndex(p => p.id === state.cmpIdB) : -1;
+    if (ib >= 0 && ib !== state.cmpIdxA) state.cmpIdxB = ib;
+    else {
       state.cmpIdxB = -1;
+      state.cmpIdB = '';
     }
   }
 
@@ -19646,7 +19696,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
 
   function loadChart(inp, opts = {}) {
     if (opts.id) { state.activeId = opts.id; state.tempChart = null; }
-    else if (opts.tempRec) { state.tempChart = opts.tempRec; }
+    else if (opts.tempRec) { state.activeId = ''; state.tempChart = opts.tempRec; }
     _lastRenderTab = null;
     state.data = computeAll(inp);
     Object.assign(state.west,{srCustomLoc:null,srLocOpen:false,srQuery:'',lrDate:null,
@@ -20238,6 +20288,10 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
   let _lastRenderTab = null;
 
   function render() {
+    if (bindTimelinePlayhead._cleanup) {
+      bindTimelinePlayhead._cleanup();
+      bindTimelinePlayhead._cleanup = null;
+    }
     const root = $('lab-main');
     if (!root) return;
     const hasChart = Boolean(state.data);
@@ -20264,7 +20318,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         onImported(res) {
           const all = getAllCases();
           if (all.length) loadChart(all[0].input, { id: all[0].id });
-          toast(`导入完成：新增 ${res.added}，更新 ${res.updated}`);
+          toast(`导入完成：新增 ${res.added}，更新 ${res.updated}${res.missingLat ? `（其中 ${res.missingLat} 条缺纬度已暂填 35°N，请核对坐标）` : ''}`);
         },
       });
       return;
@@ -20371,6 +20425,10 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
 
   // Center-playhead horizontal scroll ruler for 5-system timeline (like iOS camera dial / video editor)
   function bindTimelinePlayhead(root) {
+    if (bindTimelinePlayhead._cleanup) {
+      bindTimelinePlayhead._cleanup();
+      bindTimelinePlayhead._cleanup = null;
+    }
     const stage = root.querySelector('.tl-scroll-stage');
     const canvas = stage?.querySelector('.tl-canvas');
     if (!stage || !canvas) return;
@@ -20408,7 +20466,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     let rafId = 0;
     const syncFromScroll = () => {
       rafId = 0;
-      if (!ready) return;
+      if (!ready || !stage.isConnected || !state.data) return;
       const frac = Math.max(0, Math.min(1, stage.scrollLeft / canvasW()));
       const y = Math.max(minYr, Math.min(minYr + span, Math.floor(minYr + frac * span)));
       if (y === lastYr) return;
@@ -20476,6 +20534,7 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
     window.addEventListener('mouseup', onUp);
     bindTimelinePlayhead._cleanup = () => {
       clearTimeout(initTimer);
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
@@ -20516,29 +20575,32 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         if (rec) openChartEditor(rec, false);
       },
       onDelete(id, name) {
-        syncPresetSelect();
         if (state.activeId === id) {
           const first = getAllCases()[0];
           if (first) loadChart(first.input, { id: first.id });
           else clearChart();
-        } else if (state.tab === 'compare') {
-          render();
+        } else {
+          syncPresetSelect();
+          if (state.tab === 'compare') render();
         }
+        _libUiState.activeId = state.tempChart ? '' : state.activeId;
         toast(`已删除：${name}`);
       },
       onClear() {
         clearChart();
+        _libUiState.activeId = '';
         toast('已清空命例库');
       },
       onChanged(msg) {
-        syncPresetSelect();
         if (!state.data) {
           const defId = F()?.lib?.defaultId();
           const first = (defId && F().lib.get(defId)) || getAllCases()[0];
           if (first) loadChart(first.input, { id: first.id });
-        } else if (state.tab === 'compare') {
-          render();
+        } else {
+          syncPresetSelect();
+          if (state.tab === 'compare') render();
         }
+        _libUiState.activeId = state.tempChart ? '' : state.activeId;
         if (msg) toast(msg);
       },
     });
@@ -20936,9 +20998,8 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
       // Compare swap
       if (ds.cmpSwap !== undefined) {
         if (state.cmpIdxB < 0) return;
-        const tmp = state.cmpIdxA;
-        state.cmpIdxA = state.cmpIdxB;
-        state.cmpIdxB = tmp;
+        const tmpIdx = state.cmpIdxA; state.cmpIdxA = state.cmpIdxB; state.cmpIdxB = tmpIdx;
+        const tmpId = state.cmpIdA; state.cmpIdA = state.cmpIdB; state.cmpIdB = tmpId;
         render(); return;
       }
 
@@ -21138,8 +21199,18 @@ Fields per entry: [zhName, enName, countryCode, lat, lon, tzIndex, popThousands]
         render();
       }
       if (e.target.id === 'v-dasha-sys') { state.vedic.dashaSys = e.target.value; state.vedic.expMd = -1; state.vedic.expAd = -1; render(); }
-      if (e.target.dataset.cmpSlot === 'a') { state.cmpIdxA = Number(e.target.value); render(); }
-      if (e.target.dataset.cmpSlot === 'b') { state.cmpIdxB = Number(e.target.value); render(); }
+      if (e.target.dataset.cmpSlot === 'a') {
+        const pool = getComparePool();
+        state.cmpIdxA = Number(e.target.value);
+        state.cmpIdA = pool[state.cmpIdxA]?.id || '';
+        render();
+      }
+      if (e.target.dataset.cmpSlot === 'b') {
+        const pool = getComparePool();
+        state.cmpIdxB = Number(e.target.value);
+        state.cmpIdB = pool[state.cmpIdxB]?.id || '';
+        render();
+      }
       if (e.target.matches('[data-exp-annual], [data-exp-daily]')) {
         const group=e.target.closest('[data-exp-scope]');
         const annual=group.querySelector('[data-exp-annual]');

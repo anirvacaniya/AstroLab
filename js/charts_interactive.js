@@ -661,7 +661,7 @@
         const pChar = P_SHORT_CN[p.enKey] || (P_CN[p.enKey] || '').slice(0, 1) || p.glyph;
         svg += `<line x1="${tx.toFixed(1)}" y1="${ty.toFixed(1)}" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${ink}" stroke-width="0.8" opacity="0.6"/>`;
         svg += `<g class="wheel-planet outer${isSel ? ' selected' : ''}" data-wbody="${esc(p.enKey)}" role="button" tabindex="0">
-          <title>${outer.label} · ${P_CN[p.enKey]} ${SIGNS_CN[Math.floor(p.lon / 30)]} ${(p.lon % 30).toFixed(1)}°</title>
+          <title>${esc(outer.label)} · ${P_CN[p.enKey]} ${SIGNS_CN[Math.floor(p.lon / 30)]} ${(p.lon % 30).toFixed(1)}°</title>
           <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="12.5" fill="url(#w-cap)" stroke="${ink}" stroke-width="${isSel ? 2 : 1.1}" filter="url(#w-drop)"/>
           <text x="${px.toFixed(1)}" y="${py.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="800" fill="${ink}">${esc(pChar)}</text>
         </g>`;

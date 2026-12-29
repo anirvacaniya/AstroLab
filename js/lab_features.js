@@ -294,10 +294,17 @@
       const prevIds = new Set(s.cases.map(c => c.id));
       const importedIds = new Set(parsed.records.keys());
       const localOnly = s.cases.filter(c => !importedIds.has(c.id));
-      let added = 0, updated = 0;
+      let added = 0, updated = 0, missingLat = 0;
       const importedList = [];
       for (const rec of parsed.records.values()) {
-        if (rec.input.lat == null) rec.input.lat = 35;
+        if (rec.input.lat == null) {
+          rec.input.lat = 35;
+          missingLat++;
+          const tag = '[纬度待确认：导入时缺失纬度，已暂填 35°N]';
+          if (!String(rec.note || '').includes('纬度待确认')) {
+            rec.note = rec.note ? `${rec.note} ${tag}` : tag;
+          }
+        }
         if (prevIds.has(rec.id)) updated++;
         else added++;
         importedList.push(rec);
@@ -307,7 +314,7 @@
         s.defaultCaseId = data.defaultCaseId;
       }
       saveStore();
-      return { added, updated, lunar: parsed.lunar, invalid: parsed.invalid, issues: parsed.issues };
+      return { added, updated, lunar: parsed.lunar, invalid: parsed.invalid, missingLat, issues: parsed.issues };
     },
   };
 
@@ -699,10 +706,23 @@
       if (!dm || !tm) { showErr('请填写有效的公历日期与时刻'); return null; }
       const year = +dm[1], month = +dm[2], day = +dm[3];
       const hour = +tm[1], minute = +tm[2], second = +(tm[3] || 0);
-      const lat = Number(form.elements.lat.value), lon = Number(form.elements.lon.value), tz = Number(form.elements.tz.value);
       if (year < 1800 || year > 2200) { showErr('年份需在 1800–2200 范围内'); return null; }
-      if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
-        showErr('请检查经纬度范围（纬度 ±90°，经度 ±180°）'); return null;
+      const dtChk = new Date(Date.UTC(year, month - 1, day));
+      if (month < 1 || month > 12 || dtChk.getUTCFullYear() !== year || dtChk.getUTCMonth() !== month - 1 || dtChk.getUTCDate() !== day) {
+        showErr('请填写合法的公历日期'); return null;
+      }
+      if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) {
+        showErr('请填写合法的出生时刻'); return null;
+      }
+      const rawLat = String(form.elements.lat.value ?? '').trim();
+      const rawLon = String(form.elements.lon.value ?? '').trim();
+      const rawTz = String(form.elements.tz.value ?? '').trim();
+      if (!rawLat || !rawLon || !rawTz) {
+        showErr('经纬度和时区不能为空'); return null;
+      }
+      const lat = Number(rawLat), lon = Number(rawLon), tz = Number(rawTz);
+      if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180 || !Number.isFinite(tz) || Math.abs(tz) > 14) {
+        showErr('请检查经纬度与时区范围（纬度 ±90°，经度 ±180°，时区 ±14）'); return null;
       }
       const locName = String(form.elements.locationName.value || '').trim();
       const name = String(form.elements.name.value || '').trim() || '未命名';
@@ -727,6 +747,11 @@
 
     const runOnly = root.querySelector('.cf-run-only');
     const saveRun = root.querySelector('.cf-save-run');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (saveRun) saveRun.click();
+      else if (runOnly) runOnly.click();
+    });
     if (runOnly) runOnly.onclick = () => {
       const rec = collectRecord();
       if (!rec) return;
@@ -753,6 +778,8 @@
             handlers.onImported?.(res);
           } catch (err) {
             showErr(`导入失败：${err.message || err}`);
+          } finally {
+            startImp.value = '';
           }
         };
         reader.readAsText(file, 'utf-8');
@@ -929,7 +956,7 @@
         reader.onload = () => {
           try {
             const res = lib.importJson(String(reader.result || ''));
-            handlers.onChanged?.(`导入完成：新增 ${res.added}，更新 ${res.updated}${res.lunar ? `（含农历 ${res.lunar}）` : ''}${res.invalid ? `，跳过无效 ${res.invalid}` : ''}`);
+            handlers.onChanged?.(`导入完成：新增 ${res.added}，更新 ${res.updated}${res.lunar ? `（含农历 ${res.lunar}）` : ''}${res.invalid ? `，跳过无效 ${res.invalid}` : ''}${res.missingLat ? `，${res.missingLat} 条缺纬度已暂填 35°N（请在备注与坐标中核对）` : ''}`);
             rerender();
           } catch (err) {
             handlers.onChanged?.(`导入失败：${err.message || err}`);
